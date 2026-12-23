@@ -1,0 +1,9 @@
+# OS-diversity variant (Guide 13): identical application code, different base.
+FROM python:3.12-alpine
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+RUN pip install --no-cache-dir .
+
+EXPOSE 5050 5100 5200 5202 5300

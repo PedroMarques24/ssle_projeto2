@@ -1,0 +1,93 @@
+# TODO.md — Implementation Roadmap
+
+Single source of progress for SSLE Project #2 (Attack Tolerance Mechanisms). Priorities: **C = Critical**, **H = High**, **M = Medium**, **L = Low**. Checkboxes are updated only after verified completion. Deadline **December 31**; plan assumes ~7 focused hours/day.
+
+Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)** and **MTD diversification (Guide 13)** behind one banking-ledger SOA. The authoritative ledger is the PBFT state behind all MTD variants; Guide 13's techniques count as one fault category.
+
+---
+
+## Phase 0 — Decisions and supervisor alignment
+
+- [ ] **0.1 Record the two tolerated faults** (C) — BFT (fixed-view PBFT, n=4/f=1) + MTD (Guide 13 techniques). Confirm with supervisor. Outcome: ADR `docs/decisions/fault-choice.md`.
+- [x] **0.4 Define the SOA's functional purpose** (H) — banking ledger service (deposit/withdraw/transfer/balance) per Practical Guides 11–13; PBFT ledger is the authoritative state behind every API variant.
+- [x] **0.5 Record the guide-based technique decisions** (H) — in-repo fixed-view PBFT instead of an external BFT library; rotation + library-change + OS-diversity variants with an optional full-code-change variant; endpoint/secret rotation dropped from the MTD claim. Outcome: README §6–§9; decision log below.
+
+## Phase 1 — Architecture and risk analysis
+
+- [x] **1.1 Document the system architecture** (C) — components, zones, registry/naming with location/zone/responsibility/implementation, incident-source lookup. Outcome: README §7.
+- [x] **1.2 Record the attack/defense reasoning skeleton** (C) — attack trees to be finalized with report figures; demo scenarios per fault fixed (equivocation for BFT; seeded implementation-specific defect for MTD). Outcome: README §7/§9; report trees pending in Phase 6.
+- [x] **1.3 Finalize the technology stack** (C) — Python-only, FastAPI/Flask variants, Prometheus optional profile, Compose-only critical path. Outcome: README §6.
+- [x] **1.4 Define the evaluation plan** (H) — BFT: honest commit, equivocation tolerance, silent backup, silent/equivocating primary (safety-only), replay rejection, message counts and latency. MTD: exploit before rotation, failure after rotation, zero lost/duplicated transactions, downtime/transition overhead, deterministic vs randomized policies, registry variant identification. Outcome: README §9/§14, scripts.
+- [x] **1.5 Define the adversary model** (H) — Byzantine modes (`lie|equivocate|silent`), vulnerable baseline mode, seeded-vulnerability exploit script (disclosed as seeded). Outcome: README §7.
+
+## Phase 2 — Project setup and baseline SOA
+
+- [x] **2.1 Initialize package, tests and tooling** (C) — `src/ssle2/`, `pyproject.toml`, pytest. Gate: clean `pip install -e '.[test]'` and passing suite.
+- [x] **2.2 Banking ledger state machine with unit tests** (C) — balance rules, atomic transfers, txn-ID exactly-once. Gate: tests green.
+- [x] **2.3 Registry service with Project #1-compatible contract** (C) — superset fields (zone, location, implementation, responsibilities), TTL purge, incident-source `/locate`. Gate: contract tests incl. Project #1-style registration round-trip.
+- [x] **2.4 Variant P banking API (FastAPI)** (C) — mutations to consensus, reads via f+1 matching replies, middleware conventions (`/healthz`, `/metrics`, rate limit, `SSLE_*` logs). Gate: end-to-end banking round-trip through PBFT under pytest.
+- [x] **2.5 Compose topology** (C) — three zone networks, 4 replicas, variants P/L/O, rotation controller, registry; slim + Alpine Dockerfiles; optional Prometheus profile. Gate: `docker compose config` validates (verified; image builds require the Docker daemon — see 6.4 note).
+
+## Phase 3 — Tolerance mechanism #1: fixed-view PBFT
+
+- [x] **3.1 PBFT engine over in-memory transport** (C) — PRE-PREPARE/PREPARE/COMMIT, per-node HMAC auth, votes matched by (view, seq, digest), one vote per sender, prepared at 2f PREPAREs from distinct backups, commit at 2f+1 matching COMMITs, client acceptance at f+1 replies, sequential apply. Gate: honest commit at n=4.
+- [x] **3.2 Byzantine fault injections as tests** (C) — lying replica (tampered digest ignored; commit completes), silent backup (commit completes), equivocating primary (no commit; ledgers consistent — documented liveness limitation), replayed request (applied once). Gate: all scenario tests green.
+- [x] **3.3 Vulnerable baseline + equivocation harness** (C) — `CONSENSUS_MODE=vulnerable` nodes apply directly; script sends conflicting amounts for one txn ID to two nodes and reports divergent ledger digests. Gate: `scripts/demo_bft.py` records divergence then tolerance.
+- [x] **3.4 BFT measurements** (H) — commit latency, message counts per phase, ledger digest equality across replicas. Gate: harness emits JSON for `docs/report/`.
+
+## Phase 4 — Tolerance mechanism #2: MTD diversification (single fault category)
+
+- [x] **4.1 Rotation mechanism** (C) — drain-then-swap controller behind the stable `bank-api` name, registry-first updates, manual + scheduled rotation (deterministic/randomized selection, fixed/jittered intervals). Gate: rotation test with zero lost/duplicated tagged transactions.
+- [x] **4.2 Library-change variant L** (C) — Flask + waitress implementation of the identical contract over the same PBFT ledger. Gate: contract parity tests.
+- [ ] **4.3 OS-diversity variant O** (C) — same application on an Alpine base image, recorded in the registry. Dockerfile authored (`deploy/docker/Dockerfile.alpine`); **build/run validation is pending** because no Docker daemon is reachable in the current session (`docker compose config` validates). Complete during 6.4 before claiming three working techniques. Gate: image builds and serves the contract with base-image diversity recorded in the registry.
+- [x] **4.4 Seeded implementation-specific defect + exploit** (C) — unrestricted debug file-read endpoint in variant L only; exploit script proves success against the static variant and failure after rotation; disclosed as seeded everywhere it appears. Gate: `scripts/demo_mtd.py` records pre/post-rotation outcomes.
+- [x] **4.5 MTD measurements** (H) — rotation downtime, failed/lost/duplicated request counts, policy comparison (deterministic vs randomized), registry identification of the active implementation. Gate: harness emits JSON for `docs/report/`.
+- [ ] **4.6 Optional full-code-change variant (Go/Node)** (L) — only after 4.1–4.5 are validated and time remains; adds the fourth Guide 13 technique to the rotation.
+
+## Phase 5 — Project #1 integration (optional; hard drop-dead Dec 29)
+
+- [x] **5.2 Registry-contract compatibility with Project #1** (H) — Project #1-style registration round-trip test against the Project #2 registry (read-only inspection of Proj #1; no Proj #1 changes). Gate: test green.
+- [x] **5.3 Emit tolerance events in Project #1's observability style** (M) — `SSLE_TOLERANCE` log lines (engine, rotation controller, vulnerable baseline) and Prometheus counters asserted live: `service_security_events_total{threat="byzantine"}`, `consensus_*`, `mtd_rotations_total`. Gate: metric assertions in live tests (verified).
+- [ ] **5.6 Incident-location bridge demo script** (M) — detection-style event resolved via registry `/locate` to element, zone and implementation, answered by an MTD rotation. `demo_mtd.py` already records `/locate` output before/after rotation; the full detection-triggered script is pending. Gate: scripted end-to-end run captured.
+- [ ] **5.5 Wazuh rules artifact** (L) — ready-to-push file owned by this repo; pushing to the shared manager requires explicit user authorization and never blocks the core demo.
+- [ ] **5.9 Report/demo bonus segment** (L) — only if the above pass before the drop-dead.
+
+## Phase 6 — Evaluation, report, demo, submission (final two days protected)
+
+- [x] **6.1 Scalability harness** (C) — registry lookup latency vs fleet size (sweeps at 10/14/18 registered elements), banking-API commit latency/throughput, replica state digest; outputs archived to `docs/report/data/` (`bft.json`, `mtd.json`, `scalability.json`). Verified runs: BFT demo PASS, MTD demo PASS, evaluation exit 0.
+- [ ] **6.2 Report** (C) — mandated structure; attack/defense trees for both faults; PBFT safety argument and fixed-view liveness limitations; Guide 13 technique mapping; honest fallback statement if three techniques are not all validated; evaluation tables from harness outputs.
+- [ ] **6.3 Demo #2 video** (C) — six mandated beats per mechanism, including the fixed-view limitation and rotation continuity evidence; disclose the seeded vulnerability.
+- [ ] **6.4 Clean-machine reproducibility freeze** (C) — fresh-clone bring-up of compose topology and both demo harnesses; **must include building and running the Alpine OS-diversity variant** (no Docker daemon was reachable during implementation, so image builds and container bring-up remain unverified); remove dead code; verify no Proj #1 changes.
+- [ ] **6.5 Submit before December 31** (C).
+
+## Gates and contingencies
+
+- **Gate BFT (Dec 25/26):** honest commit at n=4 plus all fault-injection tests must pass; otherwise freeze protocol work and document limitations (safety preserved, liveness dependent on a correct primary).
+- **Gate MTD (Dec 28):** rotation + library + OS variants validated with zero lost/duplicated transactions; otherwise fall back to rotation + OS diversity and state explicitly in the report that this **does not meet Guide 13's three-technique objective**.
+- **Integration drop-dead (Dec 29):** unfinished Phase 5 items are cut, not carried into the report/video days.
+- **Final two days protected:** no new implementation after Dec 29 except fixes blocking reproducibility.
+
+## Open questions
+
+- **Q-Sup:** Supervisor confirmation of the fault pair (BFT + MTD) — pending.
+- **Q-Format:** Report language/format, video format/length/submission channel — pending (ask once, early).
+- **Q7** Bonus integration depth (observability conventions vs full detect→locate→tolerate script) — decide only inside the Phase 5 window.
+- **Q8** Bonus demo environment (shared lab vs Compose-only) — decide with Q7.
+
+## Technical decisions log
+
+- 2026-12-23 — Stack aligned with Project #1 (Python, FastAPI, prometheus-client) for bonus reuse; gRPC dropped.
+- 2026-12-23 — Integration strategy: compatible contracts + shared observability conventions; Project #1 strictly read-only.
+- 2026-12-24 — BFT implemented as Guide 12's fixed-view PBFT normal case in-repo (n=4, f=1); no external BFT library; quorum rules per guide (prepare 2f, commit 2f+1, client f+1); safety argument documented; liveness limitation stated.
+- 2026-12-24 — Workload fixed as the guides' banking ledger; the PBFT ledger is the single authoritative state behind all MTD API variants (variants forward mutations, serve reads via f+1 replies).
+- 2026-12-24 — MTD scope rewritten to Guide 13 techniques: rotation mechanism, library-change variant (Flask), OS-diversity variant (Alpine image), optional full code change; endpoint/secret rotation removed from the MTD claim.
+- 2026-12-24 — Seeded implementation-specific defect in variant L disclosed as a stand-in for a library CVE; two-technique fallback explicitly recorded as not meeting Guide 13's three-technique objective.
+- 2026-12-24 — Implementation session outcome: 25/25 tests pass (unit, PBFT scenarios incl. lie/silent/equivocation/replay, registry Project #1-contract compatibility, live end-to-end topology with Byzantine node-3, seeded-exploit pre/post rotation, exactly-once continuity across rotation, metrics assertions); harness verdicts BFT PASS and MTD PASS with archived outputs under `docs/report/data/`; `docker compose config` validates; Docker daemon unreachable in-session, so image builds (incl. Alpine variant O) are deferred to the reproducibility pass (6.4).
+
+## Known risks
+
+- **R-A PBFT bookkeeping** (High) — mitigated by transport-agnostic engine + scenario tests per guide quorum rules.
+- **R-B Rotation exactly-once** (Medium) — mitigated by tagged load client and txn-ID idempotence assertions.
+- **R-C Evaluation credibility** (Medium) — all report numbers generated by committed harnesses.
+- **R-D Fixed-view liveness loss with faulty primary** (Accepted) — documented limitation; operator reconfiguration is the recovery story.
+- **R-E Schedule** (High) — gates and protected final days above; cut order: Phase 5 → optional Go variant → n=7/f=2 experiments.

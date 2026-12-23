@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: ssle-project2
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - registry:5050
+          - node-0:5100
+          - node-1:5100
+          - node-2:5100
+          - node-3:5100
+          - bank-api-p:5200
+          - bank-api-l:5201
+          - bank-api-o:5202
+          - rotation:5300
+        labels:
+          project: ssle-project2

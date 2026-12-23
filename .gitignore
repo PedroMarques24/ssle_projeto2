@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Secrets
+*.pem
+*.key
+secrets/
+
+# Logs
+logs/
+*.log
+
+# Generated LaTeX files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.pdf
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

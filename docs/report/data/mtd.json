@@ -1,0 +1,39 @@
+{
+  "attack_after_rotation": {
+    "active_variant": "flask",
+    "exploited": true,
+    "status": 200
+  },
+  "attack_before_rotation": {
+    "exploited": false,
+    "status": 404
+  },
+  "continuity": {
+    "duplicated": [],
+    "exactly_once": true,
+    "failed": 0,
+    "lost": [],
+    "rotation_downtime_seconds": 0.020228,
+    "sent": 12,
+    "throughput_ops_per_second": 6.168
+  },
+  "exploit_static_deployment": {
+    "exploited": true,
+    "target": "variant-l"
+  },
+  "mechanism": "mtd-diversification",
+  "registry": {
+    "active_implementation": "fastapi",
+    "endpoint": "http://127.0.0.1:35703",
+    "logical_location": "core",
+    "physical_location": "container:rotation"
+  },
+  "rotation": {
+    "downtime_seconds": 0.020228,
+    "from": "fastapi",
+    "rotated": true,
+    "rotations": 1,
+    "to": "flask"
+  },
+  "seeded_defect": "variant-L debug file read (disclosed stand-in for an implementation-specific CVE)"
+}
