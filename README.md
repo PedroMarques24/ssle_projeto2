@@ -170,7 +170,10 @@ Project #1 lives at `~/Documents/ssle/projeto` (threat detection/monitoring/prev
 
 **What it does.** Project 1 detects, Project 2 locates and tolerates. An edge running Project 1's unmodified middleware protects `bank-api`; its alert rules fire on a known attack (Shellshock); a responder resolves the element through the registry and rotates away from the variant being probed. The bank then no longer runs the implementation the attacker was working on, including for exploits that Project 1 has no rule for.
 
+The demo needs a copy of Project 1 and the virtual environment from Section 13. By default it looks for Project 1 in `../projeto`; `P1_PATH` points it elsewhere:
+
 ```bash
+git clone https://github.com/PedroMarques24/ssle_projeto1.git ../projeto   # if not already there
 ./scripts/demo_integration.sh            # P2 only, both, P1 only; about 1.5-2 min plus the image build
 P1_PATH=/path/to/projeto ./scripts/demo_integration.sh --yes --trials 3 --out DIR
 ```
