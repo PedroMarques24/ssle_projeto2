@@ -96,3 +96,4 @@ At the end of each implementation task, report:
 - Exactly two syllabus faults must be tolerated (others only with supervisor confirmation).
 - The demo must address, per mechanism: threat, relevance, exploitation, tolerance mechanism, why it works, and practical validation.
 - The repository must be reproducible by a grader on a clean machine with documented commands.
+- Git operations are user-controlled: Never run git add, git commit, or git push, or otherwise stage, commit, or push changes. Only the user may perform these operations.

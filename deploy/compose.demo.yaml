@@ -1,0 +1,45 @@
+# DEMONSTRATION OVERLAY - contains the adversary. Never use it as a deployment.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.demo.yaml up -d --build
+#
+# Adds, on top of the honest default topology:
+#   * a Byzantine replica (node-3 lies unless DEMO_NODE3_MODE says otherwise);
+#   * the seeded, disclosed /debug/fs defect in variant L;
+#   * loopback-only ports for the variants and replicas, used by the harnesses.
+# DEMO_CONSENSUS_MODE=vulnerable removes consensus for the untolerated baseline.
+
+x-node: &mode
+  CONSENSUS_MODE: ${DEMO_CONSENSUS_MODE:-pbft}
+
+services:
+  registry:
+    environment:
+      SSLE_RATE_LIMIT_REQUESTS: "20000"  # the scalability harness registers a large fleet
+  node-0:
+    environment:
+      <<: *mode
+      BYZANTINE_MODE: ${DEMO_NODE0_MODE-}
+    ports: ["127.0.0.1:5100:5100"]
+  node-1:
+    environment: *mode
+    ports: ["127.0.0.1:5101:5100"]
+  node-2:
+    environment: *mode
+    ports: ["127.0.0.1:5102:5100"]
+  node-3:
+    environment:
+      <<: *mode
+      BYZANTINE_MODE: ${DEMO_NODE3_MODE-lie}
+    ports: ["127.0.0.1:5103:5100"]
+  bank-api-p:
+    environment:
+      SSLE_RATE_LIMIT_REQUESTS: "20000"  # all load arrives from one address, the controller
+    ports: ["127.0.0.1:5200:5200"]
+  bank-api-l:
+    environment:
+      SEEDED_DEFECT: "1"
+    ports: ["127.0.0.1:5201:5201"]
+  bank-api-o:
+    environment:
+      SSLE_RATE_LIMIT_REQUESTS: "20000"
+    ports: ["127.0.0.1:5202:5202"]

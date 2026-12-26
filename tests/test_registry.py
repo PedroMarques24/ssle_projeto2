@@ -1,7 +1,13 @@
+import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
+from ssle2 import observability
+from ssle2.config import Settings
 from ssle2.registry import _services, app, purge_stale_services
 
 
@@ -67,3 +73,26 @@ def test_stale_entries_are_purged_by_ttl():
     removed = purge_stale_services()
     assert "expired" in removed
     assert "expired" not in _services
+
+
+def test_service_registers_again_after_the_registry_forgets_it(monkeypatch):
+    """A registry restart answers heartbeats with 404; the element must return
+    with its current identity, not the one it had at startup."""
+    calls = []
+    identity = iter(["fastapi", "flask"])
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append((request.url.path, json.loads(request.content or "{}").get("implementation")))
+        if len(calls) == 3:
+            raise asyncio.CancelledError
+        return httpx.Response(404 if "heartbeat" in request.url.path else 201)
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(respond)))
+    monkeypatch.setattr(observability, "REGISTRATION_RETRY_SECONDS", 0)
+    settings = Settings("bank-api", "http://rotation:5300", registry_url="http://registry", registry_ttl_seconds=2)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            observability.maintain_registration(settings, lambda: {"implementation": next(identity)})
+        )
+    assert calls == [("/register", "fastapi"), ("/heartbeat/bank-api", None), ("/register", "flask")]

@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 
 from .bank import Ledger
-from .pbft import PbftReplica
+from .pbft import PbftReplica, pairwise_keys
 
 
 class MeshTransport:
@@ -26,7 +26,6 @@ class MeshTransport:
 
 
 DEFAULT_NODE_IDS = ["node-0", "node-1", "node-2", "node-3"]
-DEFAULT_KEYS = {node: f"key-{node}" for node in DEFAULT_NODE_IDS}
 
 
 class Cluster:
@@ -52,7 +51,7 @@ class Cluster:
                 node_id=node,
                 node_ids=list(self.node_ids),
                 ledger=self.ledgers[node],
-                keys={n: f"key-{n}" for n in self.node_ids},
+                keys=pairwise_keys(node, self.node_ids),
                 transport=self.transport,
                 primary_id=self.primary_id,
                 f=f,

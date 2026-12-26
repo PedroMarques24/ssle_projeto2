@@ -10,7 +10,9 @@ unrestricted debug file-read endpoint (/debug/fs) that exists only in this
 implementation. It stands in for an implementation-/library-specific CVE so
 the MTD demonstration can show an exploit succeeding against exactly one
 variant in the rotation and failing after rotation. It is not a real
-vulnerability of Flask and is labelled as seeded wherever it appears.
+vulnerability of Flask and is labelled as seeded wherever it appears. The
+endpoint exists only when SEEDED_DEFECT=1, which only the demo overlay
+(deploy/compose.demo.yaml) and the tests set.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from .config import settings_from_env
 from .consensus_client import ConsensusClient
 from .metrics import BANK_OPERATIONS, REQUESTS, REQUEST_LATENCY, SERVICE_HEALTH
+from .observability import start_registration_thread
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +81,6 @@ def balance(account: str):
     return jsonify({"account": account, "balance": payload.get("balance"), "quorum": consensus.f + 1})
 
 
-@app.get("/debug/fs")
 def debug_fs():
     # SEEDED DEFECT (demonstration only): unrestricted file read.
     path = request.args.get("path", "")
@@ -89,6 +91,11 @@ def debug_fs():
     except OSError as error:
         return jsonify({"error": str(error)}), 400
     return jsonify({"path": path, "content": content})
+
+
+if os.environ.get("SEEDED_DEFECT") == "1":
+    logger.warning("SEEDED_DEFECT=1: /debug/fs is exposed for demonstration only")
+    app.add_url_rule("/debug/fs", view_func=debug_fs)
 
 
 def _submit(op: dict, txn: str | None):
@@ -129,6 +136,7 @@ def record(response):
 def main() -> None:
     from waitress import serve
 
+    start_registration_thread(settings)
     port = int(os.environ.get("PORT", "5201"))
     serve(app, host="0.0.0.0", port=port, threads=8)
 

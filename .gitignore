@@ -1,17 +1,20 @@
 # Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
+.Python
 *.egg-info/
-.pytest_cache/
+dist/
+build/
 .venv/
 venv/
 .env
 
-# Secrets
-*.pem
-*.key
-secrets/
-
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
 # Logs
 logs/
 *.log
@@ -24,7 +27,14 @@ logs/
 *.synctex.gz
 *.pdf
 
+# Docker
+*.tar
+
 # OS / editors
 .DS_Store
 .vscode/
-.idea/
+*.swp
+*~
+
+# Temporary scripts produced during development sessions
+/tmp/

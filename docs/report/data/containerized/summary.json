@@ -1,0 +1,59 @@
+{
+  "generated": "2026-12-24T14:35:22.370407Z",
+  "bft": {
+    "verdict": "PASS",
+    "n": 4,
+    "f": 1,
+    "protocol": "fixed-view PBFT normal case",
+    "baseline_diverged": true,
+    "lying_replica_tolerated": true,
+    "correct_replicas_agree": true,
+    "byzantine_diverged": true,
+    "silent_backup_committed": true,
+    "equivocating_primary_committed": false,
+    "equivocating_primary_safety": true,
+    "replay_applied_once": true,
+    "latency_mean_ms": 0.885,
+    "latency_max_ms": 2.019,
+    "messages_per_op": 28.08
+  },
+  "mtd": {
+    "verdict": "PASS",
+    "exploit_direct_variant_l": true,
+    "attack_before_rotation_blocked": true,
+    "rotation_executed": true,
+    "rotation_from": "fastapi",
+    "rotation_to": "flask",
+    "rotation_downtime_ms": 17.65,
+    "attack_after_rotation_succeeded": true,
+    "continuity_exactly_once": true,
+    "continuity_failed": 0,
+    "continuity_lost": [],
+    "continuity_duplicated": [],
+    "registry_active_impl": "fastapi",
+    "registry_location": "container:rotation"
+  },
+  "scalability": {
+    "banking_api_latency_mean_ms": 184.993,
+    "banking_api_latency_p95_ms": 228.912,
+    "banking_api_throughput_ops_s": 5.406,
+    "banking_api_failures": 0,
+    "registry_fleet10_locate_ms": 3.096,
+    "registry_fleet14_locate_ms": 2.168,
+    "registry_fleet18_locate_ms": 2.134,
+    "applied_txn_count": 50,
+    "ledger_digest": "b0c75949a5563f945766b6ace71007443a6f6b820224d3028bb56ebbf180377c"
+  },
+  "fixed_view_stall": {
+    "verdict": "DEMONSTRATED",
+    "safety_preserved": true,
+    "progress_halted": true,
+    "script": "docs/report/data/containerized/fixed_view_stall_check.py",
+    "note": "equivocating primary \u2192 503 on deposit, all four replica digests equal initial empty-ledger hash"
+  },
+  "os_diversity": {
+    "alpine_image": "ssle-project2:alpine (python:3.12-alpine, Alpine Linux 3.25.1, 82.3 MB)",
+    "slim_image": "ssle-project2:slim (python:3.12-slim, Debian trixie, 152 MB)",
+    "confirmed_in_containers": true
+  }
+}

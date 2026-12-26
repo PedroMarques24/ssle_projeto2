@@ -1,0 +1,47 @@
+{
+  "checks": {
+    "conflicting_order_refused": true,
+    "correct_replicas_agree": true,
+    "correct_replicas_applied_everything": true,
+    "every_operation_committed": true,
+    "transfer_applied_as_ordered": true
+  },
+  "faulty_replica": null,
+  "latency_mean_ms": 77.133,
+  "latency_p95_ms": 90.934,
+  "ledgers": {
+    "node-0": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "ca152336ddfe145e0b967d6a3071afaa34e108d7311e45678049b6cb2971c0f0",
+      "europe": 70
+    },
+    "node-1": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "ca152336ddfe145e0b967d6a3071afaa34e108d7311e45678049b6cb2971c0f0",
+      "europe": 70
+    },
+    "node-2": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "ca152336ddfe145e0b967d6a3071afaa34e108d7311e45678049b6cb2971c0f0",
+      "europe": 70
+    },
+    "node-3": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "ca152336ddfe145e0b967d6a3071afaa34e108d7311e45678049b6cb2971c0f0",
+      "europe": 70
+    }
+  },
+  "mechanism": "byzantine-fault-tolerance",
+  "messages_per_operation": 24.0,
+  "operations": 25,
+  "order_statuses": {
+    "node-0": 200,
+    "node-1": 409
+  },
+  "scenario": "honest",
+  "verdict": "PASS"
+}

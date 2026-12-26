@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+import time
 import uuid
+from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from load_client import run_load  # noqa: E402
 
 
 def _post(url: str, path: str, payload: dict) -> httpx.Response:
@@ -15,6 +24,26 @@ def _post(url: str, path: str, payload: dict) -> httpx.Response:
 def _get(url: str, path: str, params: dict | None = None) -> httpx.Response:
     with httpx.Client(timeout=15.0) as client:
         return client.get(f"{url}{path}", params=params)
+
+
+def test_every_element_is_registered_with_its_identity_before_any_rotation(topology):
+    expected = {
+        "bank-api": "fastapi",
+        "bank-api-variant-p": "fastapi",
+        "bank-api-variant-l": "flask",
+        **{f"consensus-node-{index}": "pbft-replica" for index in range(4)},
+    }
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        services = _get(topology["registry"].url, "/services").json()
+        registered = {entry["name"]: entry["implementation"] for entry in services}
+        if expected.items() <= registered.items():
+            break
+        time.sleep(0.2)
+    assert expected.items() <= registered.items()
+    located = _get(topology["registry"].url, "/locate", params={"name": "bank-api-variant-l"}).json()
+    assert located["physical_location"] == "container:variant-l"
+    assert located["logical_location"] == "zone-c"
 
 
 def test_banking_roundtrip_through_rotation_controller(topology):
@@ -84,28 +113,31 @@ def test_seeded_exploit_succeeds_only_against_variant_l(topology):
     assert final.status_code == 404  # rotation removes the exploitable variant again
 
 
-def test_rotation_preserves_exactly_once_transactions(topology):
-    controller = topology["rotation"]
-    node0 = topology["node-0"]
-    txns = []
-    sent = 20
-    failures = 0
-    for index in range(sent):
-        txn = f"load-{uuid.uuid4().hex[:12]}"
-        txns.append(txn)
-        if index == sent // 2:
-            rotation = _post(controller.url, "/rotate", {})
-            assert rotation.json()["rotated"] is True
-        response = _post(controller.url, "/deposit", {"account": "south_america", "amount": 1, "txn": txn})
-        if response.status_code != 200 or not response.json().get("committed"):
-            failures += 1
-    assert failures == 0
-    applied = _get(node0.url, "/state/txns").json()["applied_txns"]
-    applied_set = set(applied)
-    assert set(txns) <= applied_set  # nothing lost
-    assert len(applied) == len(applied_set)  # no duplicates recorded server-side
-    duplicates = [txn for txn in txns if applied.count(txn) > 1]
-    assert duplicates == []
+def test_concurrent_load_across_rotations_is_applied_exactly_once(topology):
+    result = run_load(topology["rotation"].url, topology["node-0"].url, count=40, workers=6, rotations=2)
+    assert result["failed"] == 0
+    assert result["lost"] == []
+    assert result["balance_credited"] == 40
+    assert all(rotation["rotated"] and rotation["drained"] for rotation in result["rotations"])
+    assert any(rotation["inflight_at_start"] > 0 for rotation in result["rotations"])
+    digests = set()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        digests = {_get(topology[f"node-{index}"].url, "/state/summary").json()["digest"] for index in range(3)}
+        if len(digests) == 1:
+            break
+        time.sleep(0.1)
+    assert len(digests) == 1
+
+
+def test_seeded_defect_is_absent_unless_enabled():
+    probe = "from ssle2.variant_flask import app; print(app.test_client().get('/debug/fs?path=/etc/hostname').status_code)"
+    for setting, expected in ((None, "404"), ("1", "200")):
+        env = {key: value for key, value in os.environ.items() if key != "SEEDED_DEFECT"}
+        if setting:
+            env["SEEDED_DEFECT"] = setting
+        result = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, check=True)
+        assert result.stdout.strip() == expected
 
 
 def test_tolerance_events_are_observable_in_project1_style(topology):

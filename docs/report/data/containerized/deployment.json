@@ -1,0 +1,42 @@
+{
+  "provenance": "dockerized deployment of deploy/compose.yaml on the host Docker engine (28.5.2, Compose v2.40.3); no local-process simulation substituted",
+  "images": {
+    "ssle-project2:slim": {"base": "python:3.12-slim (Debian trixie)", "size_mb": 152},
+    "ssle-project2:alpine": {"base": "python:3.12-alpine (Alpine Linux 3.25.1)", "size_mb": 82.3}
+  },
+  "containers": [
+    "ssle-project2-registry-1",
+    "ssle-project2-node-0-1",
+    "ssle-project2-node-1-1",
+    "ssle-project2-node-2-1",
+    "ssle-project2-node-3-1 (BYZANTINE_MODE=lie)",
+    "ssle-project2-bank-api-p-1",
+    "ssle-project2-bank-api-l-1 (Flask 3.1.3 + waitress; seeded /debug/fs defect, disclosed)",
+    "ssle-project2-bank-api-o-1 (/etc/os-release: Alpine Linux 3.25.1)",
+    "ssle-project2-rotation-1"
+  ],
+  "networks": ["ssle-project2_core", "ssle-project2_zone-a", "ssle-project2_zone-b", "ssle-project2_zone-c"],
+  "health_checks": {
+    "5050": "registry ok",
+    "5200": "bank-api-variant-p ok",
+    "5201": "bank-api-variant-l ok",
+    "5202": "bank-api-variant-o ok",
+    "5300": "rotation ok (active variant fastapi)"
+  },
+  "registry_discovery": "all elements registered with zone/implementation/responsibilities; /locate?name=bank-api resolves physical container:rotation, logical core, active implementation and variant endpoint",
+  "bft_evidence": {
+    "commit_via_controller": {"txn": "container-bft-1", "committed": true, "europe_after": 142},
+    "rule_rejection": {"txn": "container-bft-reject", "rejected": "withdrawal would make the balance negative"},
+    "ledger_digests": {
+      "node-0": "1cc25f5f36fe03f9de99cd9c35b58568349a9b89dc91d4d715e5c4735eabc9c1",
+      "node-1": "1cc25f5f36fe03f9de99cd9c35b58568349a9b89dc91d4d715e5c4735eabc9c1",
+      "node-2": "1cc25f5f36fe03f9de99cd9c35b58568349a9b89dc91d4d715e5c4735eabc9c1",
+      "node-3_byzantine_divergent": "85658be1bbd597e494f675c5d0cb3a6fdf41fadf213f7fa815139e23a0069269"
+    },
+    "byzantine_metric": "service_security_events_total{service=\"consensus-node-3\",source_ip=\"byzantine-replica\",threat=\"byzantine\"} observed on node-3 /metrics"
+  },
+  "shared_ledger_across_variants": {
+    "balance_europe": {"variant_p_5200": 142, "variant_l_5201": 142, "variant_o_5202": 142, "quorum": 2}
+  },
+  "harness_verdicts": {"mtd": "PASS (docs/report/data/containerized/mtd.json)", "scalability": "exit 0 (docs/report/data/containerized/scalability.json)", "bft_measurements": "PASS (docs/report/data/containerized/bft.json)"}
+}

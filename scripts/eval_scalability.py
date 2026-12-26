@@ -2,12 +2,12 @@
 """Scalability evaluation harness.
 
 Measures (against the deployed topology):
-  * registry lookup latency as the registered fleet grows (4 -> 8 -> 12
-    dummy elements on top of the real ones), demonstrating scalable element
+  * registry lookup latency as the registered fleet grows (dummy
+    elements added on top of the real ones; sizes are counted, not assumed), demonstrating scalable element
     identification and incident-source location;
   * banking operation latency and throughput through the rotation
-    controller (client-visible cost of consensus + MTD fronting);
-  * consensus commit latency observed at the primary replica.
+    controller for 1 to 8 concurrent clients (client-visible cost of consensus
+    + MTD fronting).
 
 Usage:
   python scripts/eval_scalability.py --registry http://localhost:5050 \
@@ -20,11 +20,16 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+import sys
 import time
 import uuid
 from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from load_client import run_load  # noqa: E402
 
 
 def register_dummy(client: httpx.Client, registry: str, name: str) -> None:
@@ -45,10 +50,11 @@ def measure_registry(registry: str) -> dict:
     results = {}
     with httpx.Client(timeout=10.0) as client:
         registered = 0
-        for batch in (4, 4, 4):
+        for batch in (0, 10, 40, 150):
             for _ in range(batch):
                 registered += 1
                 register_dummy(client, registry, f"eval-node-{registered}-{uuid.uuid4().hex[:6]}")
+            fleet = len(client.get(f"{registry.rstrip('/')}/services").json())
             locate_samples = []
             services_samples = []
             for _ in range(20):
@@ -59,7 +65,7 @@ def measure_registry(registry: str) -> dict:
                 started = time.perf_counter()
                 client.get(f"{registry.rstrip('/')}/services")
                 services_samples.append(time.perf_counter() - started)
-            results[f"fleet_{registered + 6}"] = {
+            results[f"fleet_{fleet}"] = {
                 "lookup_locate_mean_ms": round(statistics.fmean(locate_samples) * 1000, 3),
                 "list_services_mean_ms": round(statistics.fmean(services_samples) * 1000, 3),
             }
@@ -69,33 +75,6 @@ def measure_registry(registry: str) -> dict:
             if entry["name"].startswith("eval-node-"):
                 client.delete(f"{registry.rstrip('/')}/unregister/{entry['name']}")
     return results
-
-
-def measure_api(api: str, ops: int) -> dict:
-    latencies = []
-    failures = 0
-    account = "south_america"
-    with httpx.Client(timeout=20.0) as client:
-        for _ in range(ops):
-            txn = f"eval-{uuid.uuid4().hex[:12]}"
-            started = time.perf_counter()
-            try:
-                response = client.post(
-                    f"{api.rstrip('/')}/deposit", json={"account": account, "amount": 1, "txn": txn}
-                )
-                if response.status_code != 200 or not response.json().get("committed"):
-                    failures += 1
-            except httpx.HTTPError:
-                failures += 1
-            latencies.append(time.perf_counter() - started)
-    latencies.sort()
-    return {
-        "operations": ops,
-        "failures": failures,
-        "latency_mean_ms": round(statistics.fmean(latencies) * 1000, 3),
-        "latency_p95_ms": round(latencies[int(0.95 * (len(latencies) - 1))] * 1000, 3),
-        "throughput_ops_per_second": round(ops / max(sum(latencies), 1e-9), 3),
-    }
 
 
 def main() -> int:
@@ -109,7 +88,10 @@ def main() -> int:
 
     report = {
         "registry_scaling": measure_registry(args.registry),
-        "banking_api": measure_api(args.api, args.ops),
+        "banking_api_by_client_concurrency": {
+            f"workers_{workers}": run_load(args.api, args.node, args.ops, workers, account="south_america")
+            for workers in (1, 2, 4, 8)
+        },
     }
     with httpx.Client(timeout=10.0) as client:
         summary = client.get(f"{args.node.rstrip('/')}/state/summary").json()
@@ -125,7 +107,8 @@ def main() -> int:
         target = Path(args.out)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(rendered + "\n")
-    return 0
+    loads = report["banking_api_by_client_concurrency"].values()
+    return 0 if all(load["exactly_once"] and not load["failed"] for load in loads) else 1
 
 
 if __name__ == "__main__":

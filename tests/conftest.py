@@ -74,13 +74,14 @@ def build_topology():
     }
     node_urls = {f"node-{i}": nodes[f"node-{i}"].url for i in range(4)}
     consensus_urls = ",".join(node_urls[f"node-{i}"] for i in range(4))
-    keys = {f"node-{i}": f"k{i}" for i in range(4)}
     import json
+
+    from ssle2.pbft import pairwise_keys
 
     common = {
         "REGISTRY_URL": nodes["registry"].url,
         "REGISTRY_TTL_SECONDS": "30",
-        "SSLE_RATE_LIMIT_REQUESTS": "500",
+        "SSLE_RATE_LIMIT_REQUESTS": "20000",  # as in compose.demo.yaml
     }
 
     nodes["registry"].start(
@@ -103,7 +104,7 @@ def build_topology():
             "NODE_ID": f"node-{index}",
             "NODE_IDS": ",".join(node_urls),
             "NODE_URLS": json.dumps(node_urls),
-            "NODE_KEYS": json.dumps(keys),
+            "NODE_KEYS": json.dumps(pairwise_keys(f"node-{index}", list(node_urls))),
             "PRIMARY_ID": "node-0",
             "F": "1",
             "CONSENSUS_MODE": "pbft",
@@ -152,6 +153,7 @@ def build_topology():
             "IMPLEMENTATION": "flask",
             "RESPONSIBILITIES": "banking-api",
             "PORT": str(ports["variant-l"]),
+            "SEEDED_DEFECT": "1",
         },
     )
     wait_healthy(nodes["variant-p"].url)

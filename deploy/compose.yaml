@@ -9,13 +9,13 @@ x-common-env: &common-env
 x-consensus-env: &consensus-env
   REGISTRY_URL: http://registry:5050
   REGISTRY_TTL_SECONDS: "30"
-  SSLE_RATE_LIMIT_REQUESTS: "200"
+  # Replica traffic is authenticated and grows with client load; a dropped vote
+  # is never resent, so the client-facing limit must not apply here.
+  SSLE_RATE_LIMIT_REQUESTS: "20000"
   SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
   NODE_IDS: node-0,node-1,node-2,node-3
   NODE_URLS: >-
     {"node-0":"http://node-0:5100","node-1":"http://node-1:5100","node-2":"http://node-2:5100","node-3":"http://node-3:5100"}
-  NODE_KEYS: >-
-    {"node-0":"k0","node-1":"k1","node-2":"k2","node-3":"k3"}
   PRIMARY_ID: node-0
   F: "1"
   CONSENSUS_MODE: pbft
@@ -41,6 +41,8 @@ services:
     environment:
       <<: *consensus-env
       NODE_ID: node-0
+      # Pairwise demo keys: each is known only to the two replicas it links.
+      NODE_KEYS: '{"node-1":"demo-k01","node-2":"demo-k02","node-3":"demo-k03"}'
       SERVICE_NAME: consensus-node-0
       SERVICE_URL: http://node-0:5100
       LOCATION: container:node-0
@@ -54,6 +56,7 @@ services:
     environment:
       <<: *consensus-env
       NODE_ID: node-1
+      NODE_KEYS: '{"node-0":"demo-k01","node-2":"demo-k12","node-3":"demo-k13"}'
       SERVICE_NAME: consensus-node-1
       SERVICE_URL: http://node-1:5100
       LOCATION: container:node-1
@@ -67,6 +70,7 @@ services:
     environment:
       <<: *consensus-env
       NODE_ID: node-2
+      NODE_KEYS: '{"node-0":"demo-k02","node-1":"demo-k12","node-3":"demo-k23"}'
       SERVICE_NAME: consensus-node-2
       SERVICE_URL: http://node-2:5100
       LOCATION: container:node-2
@@ -80,13 +84,13 @@ services:
     environment:
       <<: *consensus-env
       NODE_ID: node-3
+      NODE_KEYS: '{"node-0":"demo-k03","node-1":"demo-k13","node-2":"demo-k23"}'
       SERVICE_NAME: consensus-node-3
       SERVICE_URL: http://node-3:5100
       LOCATION: container:node-3
       ZONE: zone-a
       IMPLEMENTATION: pbft-replica
       RESPONSIBILITIES: consensus,ledger
-      BYZANTINE_MODE: lie
     networks: [core, zone-a]
 
   bank-api-p:
@@ -104,11 +108,11 @@ services:
       PRIMARY_URL: http://node-0:5100
       F: "1"
     networks: [core, zone-b]
-    ports: ["5200:5200"]
 
   bank-api-l:
     build: { context: .., dockerfile: deploy/docker/Dockerfile }
     command: python -m ssle2.variant_flask
+    init: true  # forwards SIGTERM; waitress as PID 1 would ignore it
     environment:
       <<: *common-env
       SERVICE_NAME: bank-api-variant-l
@@ -122,7 +126,6 @@ services:
       F: "1"
       PORT: "5201"
     networks: [core, zone-c]
-    ports: ["5201:5201"]
 
   bank-api-o:
     build: { context: .., dockerfile: deploy/docker/Dockerfile.alpine }
@@ -139,7 +142,6 @@ services:
       PRIMARY_URL: http://node-0:5100
       F: "1"
     networks: [core, zone-a]
-    ports: ["5202:5202"]
 
   rotation:
     build: { context: .., dockerfile: deploy/docker/Dockerfile }

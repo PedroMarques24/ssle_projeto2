@@ -30,7 +30,7 @@ The delivery consists of a report with the mandated structure, a reproducible re
 - **[Spec]** Evaluation of the solution's effectiveness and scalability.
 - **[Spec]** Optional bonus: integration with Project #1.
 
-**Selected faults [Recommendation, pending supervisor confirmation]:**
+**Selected faults** (both on the syllabus list, so no supervisor confirmation is needed; see `docs/decisions/fault-choice.md`):
 
 1. **Byzantine fault tolerance / distributed consensus** — implemented as the fixed-view PBFT normal-case protocol from Practical Guide 12, over a replicated banking ledger.
 2. **Diversification / Moving Target Defense** — implemented as the Guide 13 technique family (rotation mechanism, library-change variant, OS-diversity variant, optional full code change) over a single banking API contract.
@@ -43,7 +43,7 @@ The two selected fault categories are exactly two. Guide 13's diversification te
 2. A **PBFT ledger as the single authoritative state** behind every MTD API variant: all mutation operations (`deposit`, `withdraw`, `transfer`) are submitted as authenticated client requests to the consensus cluster and only applied when committed; variant API implementations never mutate local balances independently. Reads are served through an f+1 matching-reply read path, so every variant — current or rotated — answers from the same committed state.
 3. A **scalable element registry** with Project #1-compatible contract plus zone, physical/logical location, implementation variant and delegated responsibility, and incident-source lookup.
 4. **Tolerance mechanism #1 (BFT):** a four-replica, fixed-view PBFT cluster (n = 4, f = 1) tolerating one equivocating/lying/silent replica without ledger divergence.
-5. **Tolerance mechanism #2 (MTD):** a rotation mechanism and at least three diversified implementations of the same API contract, so an attack that succeeds against one implementation stops working after rotation while legitimate traffic continues without lost or duplicated transactions.
+5. **Tolerance mechanism #2 (MTD):** a rotation mechanism over three variants of the same API contract (two implementations, one of them on two operating systems), so an attack that succeeds against one implementation stops working after rotation while legitimate traffic continues without lost or duplicated transactions.
 6. **Adversary tooling:** an equivocation harness for the BFT demo and an exploit script for a seeded, implementation-specific vulnerability used in the MTD demo.
 7. **Evaluation harnesses** producing the report's effectiveness and scalability evidence from scripted runs.
 
@@ -79,7 +79,7 @@ The two selected fault categories are exactly two. Guide 13's diversification te
 | Web stack (variant P, consensus nodes, registry, controller) | FastAPI + Uvicorn, httpx clients, prometheus-client | Project #1 conventions; the guide's PBFT is protocol work, not framework work. |
 | Web stack (library-change variant L) | Flask + waitress | Guide 13's library-change technique, implementing the identical API contract. |
 | OS diversity (variant O) | Same application built on a different base image (python:3.12-alpine vs python:3.12-slim) | Guide 13's OS-diversity technique, implemented as Dockerfiles rather than new code. |
-| Consensus (fault #1) | **In-repo fixed-view PBFT normal-case protocol** (n = 4, f = 1): PRE-PREPARE/PREPARE/COMMIT with per-node HMAC authentication, votes matched by (view, sequence, digest), one vote per sender, commit at 2f+1 matching COMMITs, client acceptance at f+1 matching replies, transaction-ID exactly-once execution and replay rejection | Implements exactly the protocol Guide 12 teaches; avoids polyglot BFT-library integration risk inside the deadline. |
+| Consensus (fault #1) | **In-repo fixed-view PBFT normal-case protocol** (n = 4, f = 1): PRE-PREPARE/PREPARE/COMMIT with pairwise HMAC authentication (one key per pair of replicas), votes matched by (view, sequence, digest), one vote per sender, commit at 2f+1 matching COMMITs, client acceptance at f+1 matching replies, transaction-ID exactly-once execution and replay rejection | Implements exactly the protocol Guide 12 teaches; avoids polyglot BFT-library integration risk inside the deadline. |
 | MTD (fault #2) | Rotation controller + diversified variants of one contract | Guide 13 techniques; the authoritative PBFT ledger sits behind all variants. |
 | Registry | Custom FastAPI service, Project #1-compatible contract extended with zone/location/responsibility/implementation fields | Implements FR-2; keeps Project #1 read-only and integration optional. |
 | Packaging | Docker + Docker Compose; three zone networks model geographic zones | Reproducible single-host deployment; containers match the spec's logical-location language. |
@@ -104,7 +104,7 @@ The two selected fault categories are exactly two. Guide 13's diversification te
                          │  reads via f+1 matching replica replies
          ┌───────────────▼──────────────────────────────────────────────┐
          │ PBFT consensus cluster: 4 ledger replicas across zone-a/b/c  │
-         │  view 0 fixed primary; node-3 flagged Byzantine for the demo │
+         │  view 0 fixed primary; node-3 is Byzantine in demo overlay│
          │  authoritative banking ledger: committed operation log       │
          └──────────────────────────────────────────────────────────────┘
    ┌─────────────────────┐                        ┌────────────────────────────┐
@@ -179,7 +179,7 @@ Pushing a new Wazuh rules file to the shared manager is a state change on shared
 ## 12. Environment and Configuration
 
 - Linux host, Docker + Docker Compose v2; Python 3.11+ with the repo venv for tests.
-- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (HMAC secrets JSON); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`; bank API: `CONSENSUS_URLS`, `VULNERABLE_READS`.
+- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (JSON map from each peer to the HMAC key shared with that peer only; a replica refuses to start if a peer key is missing); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`; variant L: `SEEDED_DEFECT` (`1` exposes the seeded `/debug/fs`; off by default); demo overlay only: `DEMO_CONSENSUS_MODE`, `DEMO_NODE0_MODE`, `DEMO_NODE3_MODE` (see `deploy/compose.demo.yaml`); bank API: `CONSENSUS_URLS`, `PRIMARY_URL`, `F`.
 - No hardcoded service addresses in application code; discovery and incident location go through the registry.
 
 ## 13. Installation and Setup
@@ -193,13 +193,31 @@ python -m pytest -q
 # full topology (three zone networks, 4 PBFT replicas, variants P/L/O, controller, registry)
 docker compose -f deploy/compose.yaml up --build -d
 
+# complete demonstration: adds the adversary overlay, checks every step, tears down (~1 min)
+./scripts/demo_full.sh                          # --yes: no pauses; --out DIR: save the evidence
+
 # optional observability profile
 docker compose -f deploy/compose.yaml --profile obs up -d
 ```
 
-Demo and evaluation harnesses (see `scripts/`): `demo_bft.py` (vulnerable baseline divergence, equivocation/silence/replay tolerance, latency and message counts), `demo_mtd.py` (exploit before rotation, failure after rotation, exactly-once continuity across switches), `eval_scalability.py` (registry lookup latency vs fleet size; commit latency and throughput). Archived outputs live in `docs/report/data/` (`bft.json`, `mtd.json`, `scalability.json`). Dockerfile variants: `deploy/docker/Dockerfile` (Debian slim) and `deploy/docker/Dockerfile.alpine` — the OS-diversity technique; image builds require a reachable Docker daemon and are part of the reproducibility pass.
+The default topology is honest: no Byzantine replica, no seeded defect, and only the registry (5050) and the `bank-api` controller (5300) are published. `deploy/compose.demo.yaml` adds the adversary and the loopback-only ports the harnesses need; never use it as a deployment.
 
-Without Docker, the same evidence can be regenerated locally: `python scripts/demo_bft.py` runs the BFT scenarios in-process, and `python scripts/local_topology.py` starts the full service set (registry, four PBFT replicas, variants P/L, rotation controller) as local processes and executes the MTD demo and the scalability evaluation against it.
+Harnesses (see `scripts/`), all run by `demo_full.sh` except `demo_bft.py`:
+
+- `demo_bft_network.py` — BFT over HTTP against the real replicas: divergence without consensus, then the same attack against PBFT with a lying, silent, equivocating or no faulty replica.
+- `demo_mtd.py` — exploit working on the static deployment and blocked after rotation; concurrent load across rotations; replay through another variant.
+- `eval_scalability.py` — registry lookup latency against fleet size; API latency and throughput against client concurrency.
+- `demo_bft.py` — in-process simulation: replay, and message count for n = 4, 7, 10.
+
+Evidence in `docs/report/data/`:
+
+| Folder | Provenance |
+|---|---|
+| `containerized-2026-12-26/` | Real containers, written by `demo_full.sh --out` |
+| `simulation-2026-12-26/` | In-process simulation |
+| `containerized/`, `*.json` | Earlier runs, before the 2026-12-26 fixes; `containerized/bft.json` is an in-process simulation. Kept for history, not for the report. |
+
+Without Docker, similar runs are possible locally, but they are not container evidence: `python scripts/demo_bft.py` runs the BFT scenarios in-process, and `python scripts/local_topology.py` starts the full service set (registry, four PBFT replicas, variants P/L, rotation controller) as local processes and executes the MTD demo and the scalability evaluation against it, writing to `logs/local-topology/`.
 
 ## 14. Testing Strategy
 
@@ -209,8 +227,8 @@ Without Docker, the same evidence can be regenerated locally: `python scripts/de
 
 ## 15. Security Considerations
 
-- Per-node HMAC authentication of consensus messages; one vote per sender per (view, sequence, digest); conflicting proposals at a slot are rejected.
-- Adversary tooling is script-level and clearly labeled; the seeded debug endpoint exists only in the demonstration variant and is disclosed as seeded.
+- Pairwise HMAC authentication of consensus messages: each key is known only to the two replicas it links, and the MAC covers sender and recipient, so a Byzantine replica cannot forge another replica's votes. Messages from any view other than the fixed one are rejected. One vote per sender per (view, sequence, digest); conflicting proposals at a slot are rejected.
+- Adversary tooling is script-level and clearly labeled; the seeded debug endpoint and the Byzantine replica are enabled only by `deploy/compose.demo.yaml`, and the endpoint is disclosed as seeded.
 - Rate-limited, input-validated HTTP surfaces following Project #1 conventions; no secrets in code (keys come from environment/configuration for the lab topology).
 - Least-privilege containers; the evaluation profile never exposes the seeded endpoint outside the demo topology.
 
@@ -224,13 +242,13 @@ Assumptions:
 
 1. Zones are modeled as Compose networks on a single host; the spec's container/VM logical-location language covers this. K3s adds optional geographic realism, not a requirement.
 2. Evaluation evidence is experimental (scripted measurements), not formal proof.
-3. Faults outside the syllabus list are not attempted; the supervisor's confirmation of the chosen pair is still pending.
+3. Faults outside the syllabus list are not attempted, so no supervisor confirmation is needed.
 4. The seeded vulnerability is disclosed as an implementation-specific stand-in for a library CVE, not a claimed real-world vulnerability.
 5. **Authoritative state:** the PBFT ledger is the only mutable balance state; every variant serves reads from committed state and routes mutations through consensus.
 
-Fallback honesty: if three Guide 13 techniques cannot all be validated in time, the fallback is rotation + OS diversity. **That fallback does not meet Guide 13's stated class objective of at least three working diversification techniques**, and the report will say so explicitly, presenting it as a deadline-driven reduction with library-change/full-code-change as future work — while still satisfying the Project #2 PDF, which requires the single MTD fault category to be convincingly tolerated, not a specific technique count.
+Guide 13 techniques delivered: rotation, library change and OS diversity. The fourth, full code change (a rewrite in another language), is not implemented and is stated as a limitation in the report.
 
-Open questions (tracked in `TODO.md`): supervisor confirmation of the fault pair; report language/format and demo video format/channel; integration depth and environment (Q7/Q8) if the bonus window opens.
+Open questions (tracked in `TODO.md`): demo video length limit; integration depth and environment (Q7/Q8) if the bonus window opens.
 
 ## 18. Project #1 Location
 

@@ -1,0 +1,133 @@
+{
+  "attack_after_each_rotation": [
+    {
+      "active_variant": "alpine",
+      "exploited": false,
+      "registry_endpoint": "http://bank-api-o:5202",
+      "registry_implementation": "alpine",
+      "rotation": {
+        "downtime_seconds": 0.007828,
+        "drained": true,
+        "from": "flask",
+        "inflight_at_start": 0,
+        "rotated": true,
+        "rotations": 5,
+        "to": "alpine"
+      },
+      "status": 404
+    },
+    {
+      "active_variant": "fastapi",
+      "exploited": false,
+      "registry_endpoint": "http://bank-api-p:5200",
+      "registry_implementation": "fastapi",
+      "rotation": {
+        "downtime_seconds": 0.019785,
+        "drained": true,
+        "from": "alpine",
+        "inflight_at_start": 0,
+        "rotated": true,
+        "rotations": 6,
+        "to": "fastapi"
+      },
+      "status": 404
+    },
+    {
+      "active_variant": "flask",
+      "exploited": true,
+      "registry_endpoint": "http://bank-api-l:5201",
+      "registry_implementation": "flask",
+      "rotation": {
+        "downtime_seconds": 0.009234,
+        "drained": true,
+        "from": "fastapi",
+        "inflight_at_start": 0,
+        "rotated": true,
+        "rotations": 7,
+        "to": "flask"
+      },
+      "status": 200
+    }
+  ],
+  "attack_static_deployment": [
+    {
+      "active_variant": "flask",
+      "exploited": true,
+      "registry_endpoint": "http://bank-api-l:5201",
+      "registry_implementation": "flask",
+      "status": 200
+    },
+    {
+      "active_variant": "flask",
+      "exploited": true,
+      "registry_endpoint": "http://bank-api-l:5201",
+      "registry_implementation": "flask",
+      "status": 200
+    }
+  ],
+  "checks": {
+    "every_rotation_succeeded": true,
+    "every_variant_was_active": true,
+    "exactly_once_across_rotations": true,
+    "exploit_blocked_on_every_other_variant": true,
+    "exploit_works_while_static": true,
+    "in_flight_requests_drained": true,
+    "no_failed_requests": true,
+    "registry_tracks_active_variant": true,
+    "replay_applied_once": true,
+    "rotated_with_requests_in_flight": true
+  },
+  "continuity": {
+    "balance_credited": 60,
+    "elapsed_seconds": 3.433,
+    "exactly_once": true,
+    "failed": 0,
+    "latency_mean_ms": 335.254,
+    "latency_p95_ms": 468.811,
+    "lost": [],
+    "rotations": [
+      {
+        "downtime_seconds": 0.229696,
+        "drained": true,
+        "from": "flask",
+        "inflight_at_start": 6,
+        "rotated": true,
+        "rotations": 8,
+        "to": "alpine"
+      },
+      {
+        "downtime_seconds": 0.18785,
+        "drained": true,
+        "from": "alpine",
+        "inflight_at_start": 6,
+        "rotated": true,
+        "rotations": 9,
+        "to": "fastapi"
+      },
+      {
+        "downtime_seconds": 0.243081,
+        "drained": true,
+        "from": "fastapi",
+        "inflight_at_start": 6,
+        "rotated": true,
+        "rotations": 10,
+        "to": "flask"
+      }
+    ],
+    "sent": 60,
+    "throughput_ops_per_second": 17.477,
+    "workers": 6
+  },
+  "exploit_direct_variant_l": true,
+  "mechanism": "mtd-diversification",
+  "replay_across_rotation": {
+    "amount": 5,
+    "credited": 5,
+    "statuses": [
+      200,
+      200
+    ]
+  },
+  "seeded_defect": "variant-L debug file read (disclosed stand-in for an implementation-specific CVE)",
+  "verdict": "PASS"
+}

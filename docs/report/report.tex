@@ -1,0 +1,607 @@
+\documentclass[11pt,a4paper]{article}
+
+%% ── Packages ──────────────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amssymb}  % for \checkmark and \square
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{forest}   % for attack/defense trees
+% microtype disabled — font expansion not supported on this TeX install
+%\usepackage[final]{microtype}
+
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!10},
+}
+
+%% ── Title ─────────────────────────────────────────────────────────────────
+\title{\textbf{SSLE Project \#2 — Attack Tolerance Mechanisms}\\[0.4em]
+       \large Security in Large Scale Systems}
+\author{Pedro Marques — 118895}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Introduction}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+This report describes two attack-tolerance mechanisms built into a
+service-oriented architecture (SOA), and evaluates how well they work and how
+they scale.  The system is a replicated banking ledger that offers deposits,
+withdrawals and atomic transfers.  It tolerates two faults from the course
+syllabus:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Byzantine faults}, through distributed consensus: the
+        normal case of PBFT~\cite{pbft} in a fixed view, over four replicas
+        ($n = 3f+1$, $f = 1$).
+  \item \textbf{Implementation-specific exploits}, through Moving Target
+        Defense (MTD): three of the techniques in Practical
+        Guide~13~\cite{mtd}, namely \emph{rotation}, \emph{library change}
+        (FastAPI and Flask) and \emph{operating-system diversity} (Debian and
+        Alpine).
+\end{enumerate}
+
+The mechanisms protect different layers.  PBFT keeps the ledger correct when
+one replica behaves arbitrarily.  MTD limits how long an exploit for one API
+implementation stays useful.  They meet at the ledger: every API variant sends
+its operations to the same PBFT cluster and none keeps balances of its own, so
+variants can be swapped without moving any state.
+
+A registry records where each element runs, its zone, its implementation and
+its responsibilities.  This carries over the identification and
+incident-location requirements of Project~\#1 to a system whose active
+implementation changes over time.
+
+\paragraph{Main limitations.}
+There is no view change, so a faulty primary stops the service, although it
+cannot corrupt the ledger.  Rotation shortens the exposure to an exploit but
+does not remove the flaw.  The vulnerability used in the MTD demonstration was
+planted by us, and is not a real vulnerability of Flask.
+Section~\ref{sec:conclusions} discusses these and other limitations.
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Service Architecture}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{Functional purpose}
+
+Clients can \texttt{deposit}, \texttt{withdraw}, \texttt{transfer} and read a
+\texttt{balance}.  Five accounts, one per continent, start with EUR\,100 each,
+as in the banking prototype of Practical Guide~11.  Balances may not become
+negative, transfers are atomic, and each operation carries a transaction ID
+that the ledger uses to apply it only once.
+
+Both faults matter for this workload.  If replicas disagree about a transfer,
+money appears or disappears depending on which one answers.  If the public API
+can be exploited, a static deployment stays exploitable for as long as the same
+implementation is in service.
+
+\subsection{Components and request flow}
+
+\begin{table}[ht]
+\small
+\centering
+\begin{tabular}{lll}
+\toprule
+Component & Zone & Responsibility \\
+\midrule
+\texttt{registry} & core & element identity, discovery, incident-source lookup \\
+\texttt{rotation} & core & stable \texttt{bank-api} entry point; swaps the active variant \\
+\texttt{bank-api-p} & zone-b & variant P: FastAPI + Uvicorn on Debian \\
+\texttt{bank-api-l} & zone-c & variant L: Flask + waitress on Debian \\
+\texttt{bank-api-o} & zone-a & variant O: variant P's code on Alpine Linux \\
+\texttt{node-0} & zone-a & PBFT primary and ledger replica \\
+\texttt{node-1}, \texttt{node-2} & zone-b, zone-c & PBFT backups and ledger replicas \\
+\texttt{node-3} & zone-a & PBFT backup; plays the Byzantine replica in the demonstration \\
+\bottomrule
+\end{tabular}
+\caption{System components and their zones.}
+\end{table}
+
+An operation enters through the rotation controller, which forwards it to the
+active variant.  The variant submits it to the PBFT primary, waits until $f+1$
+replicas return the same reply, and answers the client.  Balance reads also
+need $f+1$ matching answers, so one lying replica cannot falsify them.
+
+\subsection{Identification and incident location}
+
+Each element registers itself with its \texttt{name}, \texttt{url} and
+\texttt{location} (the container it runs in), which is the Project~\#1
+contract, plus three new fields: \texttt{zone}, \texttt{implementation} and
+\texttt{responsibilities}.  Entries expire after 30\,s without a heartbeat, and
+elements register again if the registry restarts.
+
+\texttt{GET /locate?name=\{element\}} answers the incident-response question:
+where is this element, what is it running and what is it responsible for?  For
+\texttt{bank-api} it returns the controller's location together with the
+implementation and endpoint of the \emph{active} variant.  During a rotation,
+the controller updates this entry before it lets new requests through.
+
+\subsection{Deployment}
+
+All components are Docker containers.  Four Compose networks (\texttt{core} and
+three zones) model geographic placement on a single host.
+
+\begin{lstlisting}
+docker compose -f deploy/compose.yaml up --build -d   # normal deployment
+./scripts/demo_full.sh                                # full demonstration
+\end{lstlisting}
+
+The normal deployment contains no adversary and publishes only the registry and
+the \texttt{bank-api} entry point.  A separate overlay,
+\texttt{deploy/compose.demo.yaml}, adds the Byzantine replica, the seeded
+vulnerability and the extra local ports that the demonstration needs.
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Risk Management and Mitigation}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{Attack surfaces}
+
+\begin{itemize}[nosep]
+  \item \textbf{Fault~1, Byzantine replica.}  The surface is the consensus
+        traffic between replicas.  The attacker controls one replica,
+        including its keys, and can send any message to any peer, delay
+        messages or stay silent.
+  \item \textbf{Fault~2, implementation-specific exploit.}  The surface is the
+        public HTTP API.  The attacker identifies the implementation in use and
+        has an exploit that works only against that implementation.
+\end{itemize}
+
+\subsection{Fault~1: Byzantine ledger corruption}
+
+\begin{figure}[ht]
+\centering\footnotesize
+\begin{forest}
+  for tree={grow=south, draw, rounded corners,
+            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
+  [Make correct replicas\\ hold different ledgers (OR)
+    [Send different\\ orders to different\\ replicas (A1)]
+    [Forge the votes\\ of other replicas\\ (A2)]
+    [Reuse a sequence\\ number in\\ another view (A3)]
+    [Replay a\\ transaction\\ (A4)]
+    [Control more\\ than $f$ replicas\\ (A5)]]
+\end{forest}
+\caption{Attack tree for fault~1.}
+\end{figure}
+
+\begin{figure}[ht]
+\centering\footnotesize
+\begin{forest}
+  for tree={grow=south, draw, rounded corners,
+            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
+  [Keep correct ledgers\\ identical (AND)
+    [Commit only with\\ $2f+1$ matching\\ votes{,} one per\\ replica (against A1)]
+    [One key per\\ pair of replicas\\ (against A2)]
+    [Reject any view\\ but the fixed one\\ (against A3)]
+    [Apply each\\ transaction ID once\\ (against A4)]]
+\end{forest}
+\caption{Defense tree for fault~1.  A5 is outside the fault model: with $n=4$,
+two colluding replicas defeat the protocol.}
+\end{figure}
+
+A2 and A3 came from auditing our own prototype.  An earlier version gave all
+replicas the same key table and did not check the view number, and we could make
+correct replicas diverge with either attack.  Both are now regression tests.
+The lesson is that the quorum rule is only as strong as the authentication of
+the votes it counts.
+
+\subsection{Fault~2: targeted API exploit}
+
+\begin{figure}[ht]
+\centering\footnotesize
+\begin{forest}
+  for tree={grow=south, draw, rounded corners,
+            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
+  [Read files from\\ the API container (AND)
+    [Identify the active\\ implementation (OR)
+      [Compare headers\\ and error formats\\ (B1)]
+      [Send the exploit\\ and see if it works\\ (B2)]]
+    [Reach the vulnerable\\ variant (OR)
+      [Static deployment:\\ it is always active\\ (B3)]
+      [Wait until rotation\\ activates it\\ (B4)]
+      [Contact it directly{,}\\ bypassing\\ \texttt{bank-api} (B5)]]]
+\end{forest}
+\caption{Attack tree for fault~2.}
+\end{figure}
+
+\begin{figure}[ht]
+\centering\footnotesize
+\begin{forest}
+  for tree={grow=south, draw, rounded corners,
+            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
+  [Limit how long an\\ exploit is useful (AND)
+    [Diverse variants (OR)
+      [Library change]
+      [OS diversity]]
+    [Rotate the\\ active variant\\ (against B1--B3)]
+    [Random order\\ and interval\\ (against B4)]
+    [Publish only\\ \texttt{bank-api}\\ (against B5)]]
+\end{forest}
+\caption{Defense tree for fault~2.  B4 is only made harder: the attacker can
+still retry until the vulnerable variant returns.}
+\end{figure}
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Approach to the Two Faults}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{Fault 1: Byzantine fault tolerance with fixed-view PBFT}
+
+\subsubsection{Protocol}
+
+The implementation follows the normal case of PBFT as presented in Practical
+Guide~12~\cite{byz}:
+
+\begin{enumerate}[nosep]
+  \item An API variant submits an operation and its transaction ID to the
+        primary.
+  \item The primary assigns the next sequence number $s$ and sends
+        \textsc{pre-prepare}$(v, s, d)$ with the operation to all backups.  The
+        view $v$ is always 0, and $d$ is a SHA-256 digest of the view, sequence
+        number, operation and transaction ID.
+  \item Each backup checks the digest, accepts at most one proposal for $s$,
+        and sends \textsc{prepare}$(v, s, d)$ to all replicas.
+  \item A replica with the proposal and $2f$ matching \textsc{prepare} votes
+        from distinct backups is \emph{prepared}, and sends
+        \textsc{commit}$(v, s, d)$ to all replicas.
+  \item A prepared replica with $2f+1$ matching \textsc{commit} votes
+        \emph{commits}.  It applies operations in sequence order.
+  \item The variant accepts the result returned by $f+1$ replicas.
+\end{enumerate}
+
+\paragraph{Authentication.}
+Each pair of replicas shares an HMAC key that no other replica holds, and every
+message is authenticated separately for its recipient.  The code covers the
+sender, recipient, phase, view, sequence number, digest and transaction ID.  A
+Byzantine replica can therefore lie in its own name but cannot vote for others.
+
+\subsubsection{Why it works}
+
+\textbf{Claim.}  With at most $f$ Byzantine replicas among $n = 3f+1$, two
+correct replicas never commit different operations at the same sequence number.
+
+\textbf{Argument.}  Suppose two correct replicas commit digests $d_1 \neq d_2$
+at sequence number $s$.  Each holds $2f+1$ \textsc{commit} votes, so the two
+sets of voters share at least $2(2f+1) - n = f+1$ replicas.  At most $f$ are
+Byzantine, so at least one correct replica voted for both digests.  But a
+correct replica accepts a single proposal per sequence number, because there is
+only one view, and votes only for that proposal.  This is a contradiction.
+$\square$
+
+The argument relies on votes being authentic and on the view being fixed, which
+is why attacks A2 and A3 matter.  It says nothing about progress: a faulty
+primary can prevent any operation from committing.
+
+\subsubsection{Byzantine behaviour in the demonstration}
+
+\begin{itemize}[nosep]
+  \item \textbf{Lying backup:} node-3 sends an extra vote for a false digest
+        and applies a tampered amount to its own ledger.
+  \item \textbf{Silent backup:} node-3 sends no protocol messages.
+  \item \textbf{Equivocating primary:} node-0 proposes a different amount to
+        each backup for the same sequence number.
+\end{itemize}
+
+\subsection{Fault 2: Moving Target Defense}
+
+\subsubsection{Techniques}
+
+\begin{table}[ht]
+\small
+\centering
+\begin{tabular}{lp{9.6cm}}
+\toprule
+Guide~13 technique & In this project \\
+\midrule
+Rotation & A controller behind the stable name \texttt{bank-api} swaps the
+active variant. \\
+Library change & The same API on Flask + waitress (L) and on FastAPI + Uvicorn
+(P). \\
+Operating-system diversity & Variant P's code on Alpine Linux with musl (O) and
+on Debian with glibc (P). \\
+Full code change & \textbf{Not implemented.}  All variants are written in
+Python. \\
+\bottomrule
+\end{tabular}
+\caption{Guide~13 techniques.  All belong to a single fault category.}
+\end{table}
+
+The variants are not equally diverse.  P and O run the same application code, so
+a flaw in that code affects both.  L has its own HTTP layer, but shares the
+language and the client used to reach the PBFT cluster.
+
+\subsubsection{Rotation without losing transactions}
+
+A rotation has five steps:
+
+\begin{enumerate}[nosep]
+  \item check that the next variant is healthy;
+  \item hold new requests at the controller;
+  \item wait for requests in flight to finish, for at most 5\,s;
+  \item switch the active variant and update the registry;
+  \item release the held requests to the new variant.
+\end{enumerate}
+
+Clients see a short delay instead of an error.  If a client repeats an
+operation after a rotation, the ledger recognises the transaction ID and does
+not apply it again, whichever variant receives it.
+
+Rotation can be manual or scheduled.  The next variant is chosen in round-robin
+order or at random, and in random mode the interval also varies.  Random
+rotation is harder to predict and is the better choice against attack B4.  Our
+evaluation uses manual rotation, so that each step can be checked.
+
+\subsubsection{Why it works}
+
+The exploit depends on one implementation.  After a rotation, the same request
+reaches a different one and fails, and the attacker has to identify the target
+again.  With three variants in round-robin order and equal intervals, a flaw in
+only one of them is reachable for about one third of the time, instead of
+always.
+
+\subsubsection{Seeded vulnerability}
+
+To show an exploit safely, variant~L can expose \texttt{/debug/fs}, which reads
+any file in its container.  \textbf{We planted this endpoint ourselves.}  It
+stands in for a vulnerability of one library, and is not a real vulnerability of
+Flask.  It exists only when the demonstration overlay enables it, and the
+normal deployment answers 404 on every variant.
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Evaluation}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{Method}
+
+Unless marked otherwise, results come from one run of
+\texttt{scripts/demo\_full.sh} against nine Docker containers on a single host
+with 2 virtual CPUs, on 26~December 2026.  The script checks every step, stops
+at the first failure, and stores its measurements in
+the folder
+\path{docs/report/data/containerized-2026-12-26/}.  Results marked
+\emph{simulation} run all replicas in one process without a network
+(folder \path{simulation-2026-12-26/}).  They are used only for message counts with
+more replicas and for the replay test of the ledger.  In addition, 40 automated
+tests cover the ledger, the protocol, crafted attacks, the registry and
+rotation.
+
+\subsection{Effectiveness of BFT}
+
+The attack sends two different orders with the same transaction ID: node-0 is
+told to transfer 30 from Europe to Asia, and node-1 to deposit 999 in Europe.
+Table~\ref{tab:bft} compares the result without consensus and with PBFT.  Each
+PBFT run then commits 25 more deposits.  The run with the equivocating primary
+is different: it attempts a single deposit.
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{p{3.6cm}p{7.2cm}p{3cm}}
+\toprule
+Scenario & Observed & Europe's balance \\
+\midrule
+No consensus & both orders accepted; \textbf{ledgers diverge} & 70 / 1099 \\
+PBFT, node-3 lying & second order refused; 26 of 26 committed; correct replicas agree & 70 / 70 / 70 \\
+PBFT, node-3 silent & second order refused; 26 of 26 committed; correct replicas agree & 70 / 70 / 70 \\
+PBFT, primary equivocating & deposit answered with 503; nothing committed; all ledgers identical & 100 (unchanged) \\
+PBFT, new correct primary & service restored; 26 of 26 committed & 70 / 70 / 70 \\
+\midrule
+Replay (\emph{simulation}) & same transaction submitted twice, applied once & --- \\
+\bottomrule
+\end{tabular}
+\caption{BFT scenarios.  Balances are those of node-0 and node-1 without
+consensus, and of node-0, node-1 and node-2 with PBFT.}
+\label{tab:bft}
+\end{table}
+
+The lying replica's own ledger ends with 100 in Europe instead of 70.  Clients
+never see this value, because it does not have $f+1$ matching answers.
+
+The equivocating primary shows the limit of the approach: safety holds but the
+service stops.  An operator has to restart the cluster with a correct primary.
+Because ledgers are kept in memory, that restart also returns the balances to
+their initial values.
+
+\subsection{Effectiveness of MTD}
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{p{7.6cm}l}
+\toprule
+Step & Exploit through \texttt{bank-api} \\
+\midrule
+Static deployment, Flask active (repeated) & succeeds every time (200) \\
+After rotation to Alpine & blocked (404) \\
+After rotation to FastAPI & blocked (404) \\
+After rotation back to Flask & \textbf{succeeds again} (200) \\
+\bottomrule
+\end{tabular}
+\caption{The same exploit before and after each rotation.  The registry named
+the active variant correctly at every step.}
+\end{table}
+
+The last row is expected.  Rotation limits the time during which the exploit
+works, and the flaw remains until variant~L is repaired or removed.
+
+\paragraph{Continuity.}
+Six clients made 60 deposits while the controller rotated three times, each time
+with six requests in flight.  No request failed, no transaction was lost, and
+the balance grew by exactly 60, so none was applied twice.  A deposit repeated
+through another variant after a rotation was also applied once.
+
+\paragraph{Cost.}
+New requests were held for 8--20\,ms when the system was idle and for
+188--243\,ms under this load.  Most of the second figure is the time needed to
+finish the requests already in flight.
+
+\subsection{Cost and scalability of consensus}
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{lccc}
+\toprule
+Replica behaviour (one client) & Mean latency & p95 latency & Messages per operation \\
+\midrule
+All correct & 77\,ms & 91\,ms & 24 \\
+One lying & 83\,ms & 110\,ms & 27 \\
+One silent & 62\,ms & 79\,ms & 24 (6 never sent) \\
+\bottomrule
+\end{tabular}
+\caption{Cost per operation with $n=4$, over 25 operations per row.}
+\end{table}
+
+A fault in one backup does not noticeably slow the service.  The run with a silent replica
+was even slightly faster, probably because the others have fewer messages to
+process.
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{cccc}
+\toprule
+Concurrent clients & Mean latency & p95 latency & Throughput \\
+\midrule
+1 & 89\,ms & 109\,ms & 11.2 operations/s \\
+2 & 134\,ms & 160\,ms & 14.9 operations/s \\
+4 & 264\,ms & 344\,ms & 14.9 operations/s \\
+8 & 436\,ms & 576\,ms & 17.7 operations/s \\
+\bottomrule
+\end{tabular}
+\caption{Banking API under concurrent load, 40 deposits per row, no failures.}
+\label{tab:load}
+\end{table}
+
+\textbf{Writes scale poorly.}  With eight times as many clients, throughput
+rises by 58\% while latency grows almost fivefold (Table~\ref{tab:load}).  Every
+operation passes through one primary, replicas exchange one HTTP request per
+message, and all containers share two CPUs.  Batching several operations into
+one consensus round is the usual remedy.
+
+More replicas tolerate more faults but do not add capacity.  An honest
+operation costs $2n(n-1)$ messages, and the simulation measured exactly that:
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+Replicas $n$ (faults tolerated $f$) & 4 (1) & 7 (2) & 10 (3) \\
+\midrule
+Messages per operation (\emph{simulation}) & 24 & 84 & 180 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A large-scale system should therefore keep consensus groups small and split the
+accounts among several groups, rather than grow a single group.
+
+\subsection{Scalability of the registry}
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{ccc}
+\toprule
+Registered elements & Locate one element & List all elements \\
+\midrule
+9 & 1.4\,ms & 1.3\,ms \\
+19 & 1.6\,ms & 1.7\,ms \\
+59 & 1.5\,ms & 2.2\,ms \\
+209 & 1.5\,ms & 4.3\,ms \\
+\bottomrule
+\end{tabular}
+\caption{Mean registry latency over 20 requests per value.  The first row is the
+real system; the others add simulated entries.}
+\end{table}
+
+Locating an element took about 1.5\,ms at every size tested, while listing all
+elements grows with the size of the answer.  Internally \texttt{/locate} scans
+all entries, so its cost would become visible with far more elements; an index
+by name and implementation would avoid that.  The registry is also a single
+instance, which makes it a single point of failure.
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\section{Conclusions}
+\label{sec:conclusions}
+%% ═══════════════════════════════════════════════════════════════════════════
+
+Both mechanisms tolerated the fault they were designed for.  An attack that
+split the ledger without consensus had no effect with PBFT, even with one
+replica lying or silent.  An exploit that always worked on a static deployment
+failed after rotation, and no transaction was lost or repeated while variants
+were swapped under load.  Keeping a single authoritative ledger behind all
+variants is what makes the two mechanisms work together.
+
+\subsection*{Limitations and future work}
+
+\textbf{Byzantine fault tolerance}
+\begin{itemize}[nosep]
+  \item \textbf{No view change.}  A faulty primary stops the service until an
+        operator intervenes.  A view-change protocol would restore progress
+        automatically.
+  \item \textbf{No recovery of state.}  Ledgers are in memory, and a replica
+        that misses messages cannot catch up.  Persistent logs, retransmission
+        and checkpoints are needed.
+  \item \textbf{Clients are not authenticated.}  PBFT makes replicas agree on an
+        order, not on whether the account owner asked for it.  Requests should
+        be signed by the client.
+  \item \textbf{Replicas are identical.}  They run the same code, so one bug
+        could affect more than $f$ of them.  Applying diversification to the
+        replicas would make the $f=1$ assumption more credible.
+\end{itemize}
+
+\textbf{Moving Target Defense}
+\begin{itemize}[nosep]
+  \item \textbf{The flaw remains.}  The exploit works whenever the vulnerable
+        variant returns, and a file read once cannot be taken back.
+  \item \textbf{Limited diversity.}  A flaw in Python or in shared code affects
+        every variant.  A version in another language, Guide~13's full code
+        change, is the next step.
+  \item \textbf{Scheduled rotation was not evaluated.}  Tests cover how the next
+        variant is chosen, but we did not measure how different intervals affect
+        an attacker.
+  \item \textbf{The controller is a single point of failure}, and is not itself
+        diversified.
+\end{itemize}
+
+\textbf{Evaluation}
+\begin{itemize}[nosep]
+  \item All containers share one host with two CPUs, so zones are logical and
+        there is no real network delay between them.
+  \item Measurements come from one run with small samples.  They show trends,
+        not precise performance.
+\end{itemize}
+
+%% ── References ────────────────────────────────────────────────────────────
+\begin{thebibliography}{9}
+\bibitem{pbft}
+  M.~Castro and B.~Liskov,
+  ``Practical Byzantine Fault Tolerance,''
+  \textit{Proc.\ OSDI}, 1999.
+  \url{https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf}
+
+\bibitem{mtd}
+  Security in Large Scale Systems, Practical Guide~13,
+  ``Moving Target Defense: Diversification Techniques,'' December 2025.
+
+\bibitem{byz}
+  Security in Large Scale Systems, Practical Guide~12,
+  ``Distributed Consensus Problems: Byzantine Faults,'' December 2026.
+\end{thebibliography}
+
+\end{document}

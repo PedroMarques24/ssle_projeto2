@@ -8,9 +8,10 @@ rotation controller) as local processes, executes:
   scripts/demo_mtd.py        (fault #2 demonstration + measurements)
   scripts/eval_scalability.py (registry scaling + API latency/throughput)
 
-and writes results under docs/report/data/. Usage:
+and writes results under logs/local-topology/ (local processes, not container
+evidence). Usage:
 
-  python scripts/local_topology.py [--skip-mtd] [--skip-eval]
+  python scripts/local_topology.py [--skip-mtd] [--skip-eval] [--out-dir DIR]
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-mtd", action="store_true")
     parser.add_argument("--skip-eval", action="store_true")
+    parser.add_argument("--out-dir", type=Path, default=REPO / "logs" / "local-topology")
     args = parser.parse_args()
 
     nodes = conftest.build_topology()
@@ -44,7 +46,7 @@ def main() -> int:
                 "--variant-l", nodes["variant-l"].url,
                 "--registry", nodes["registry"].url,
                 "--node", nodes["node-0"].url,
-                "--out", str(REPO / "docs" / "report" / "data" / "mtd.json"),
+                "--out", str(args.out_dir / "mtd.json"),
                 "--load-count", "12",
             ]
             completed = subprocess.run(command, cwd=REPO, capture_output=True, text=True)
@@ -58,7 +60,7 @@ def main() -> int:
                 "--registry", nodes["registry"].url,
                 "--api", nodes["rotation"].url,
                 "--node", nodes["node-0"].url,
-                "--out", str(REPO / "docs" / "report" / "data" / "scalability.json"),
+                "--out", str(args.out_dir / "scalability.json"),
                 "--ops", "25",
             ]
             completed = subprocess.run(command, cwd=REPO, capture_output=True, text=True)

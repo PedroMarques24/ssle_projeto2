@@ -47,7 +47,7 @@ class HttpTransport:
             logger.warning("unknown peer %s", to)
             return
         try:
-            self.client.post(f"{base}/consensus/message", json=message)
+            self.client.post(f"{base}/consensus/message", json=message).raise_for_status()
         except httpx.HTTPError as error:
             logger.warning("message delivery to %s failed: %s", to, error)
 
@@ -122,7 +122,8 @@ def reply(txn: str):
 
 @app.get("/state/accounts")
 def accounts():
-    return {"replica": consensus_settings.node_id, "accounts": dict(sorted(ledger.accounts.items()))}
+    with engine.lock:
+        return {"replica": consensus_settings.node_id, "accounts": dict(sorted(ledger.accounts.items()))}
 
 
 @app.get("/state/account/{account}")
@@ -132,9 +133,11 @@ def account_state(account: str):
 
 @app.get("/state/txns")
 def txns():
-    return {"replica": consensus_settings.node_id, "applied_txns": sorted(ledger.applied.keys())}
+    with engine.lock:
+        return {"replica": consensus_settings.node_id, "applied_txns": sorted(ledger.applied.keys())}
 
 
 @app.get("/state/summary")
 def summary():
-    return {"replica": consensus_settings.node_id, **ledger.summary()}
+    with engine.lock:
+        return {"replica": consensus_settings.node_id, **ledger.summary()}

@@ -1,80 +1,94 @@
 #!/usr/bin/env python3
 
-"""Tagged load client used to verify rotation continuity (exactly-once)."""
+"""Tagged load client used to verify rotation continuity (exactly-once).
+
+Workers send deposits of 1 concurrently while rotations are triggered at even
+intervals, so requests are in flight when variants are swapped. Exactly-once
+is checked two ways: every transaction ID is in the replica's log (nothing
+lost), and the balance grew by exactly the number of deposits (nothing applied
+twice).
+"""
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
-import sys
 import time
 import uuid
 
 import httpx
 
 
-def send_load(base_url: str, count: int, rotate_at: int | None, account: str = "north_america") -> dict:
-    txns: list[str] = []
-    failures: list[str] = []
-    rotation_result = None
-    started = time.perf_counter()
-    with httpx.Client(timeout=20.0) as client:
-        for index in range(count):
-            txn = f"load-{uuid.uuid4().hex[:12]}"
-            txns.append(txn)
-            if rotate_at is not None and index == rotate_at:
-                rotation_result = client.post(f"{base_url.rstrip('/')}/rotate").json()
+def balance_of(client: httpx.Client, base_url: str, account: str) -> int:
+    response = client.get(f"{base_url}/balance/{account}")
+    response.raise_for_status()
+    return response.json()["balance"]
+
+
+def run_load(
+    base_url: str, node_url: str, count: int, workers: int = 1, rotations: int = 0, account: str = "north_america"
+) -> dict:
+    base_url, node_url = base_url.rstrip("/"), node_url.rstrip("/")
+    txns = [f"load-{uuid.uuid4().hex[:12]}" for _ in range(count)]
+    rotation_results = []
+    failures = []
+    latencies = []
+
+    with httpx.Client(timeout=30.0, limits=httpx.Limits(max_connections=None)) as client:
+        def deposit(txn: str) -> tuple[str, bool, float]:
+            begun = time.perf_counter()
             try:
-                response = client.post(
-                    f"{base_url.rstrip('/')}/deposit",
-                    json={"account": account, "amount": 1, "txn": txn},
-                )
-                if response.status_code != 200 or not response.json().get("committed"):
+                response = client.post(f"{base_url}/deposit", json={"account": account, "amount": 1, "txn": txn})
+                committed = response.status_code == 200 and bool(response.json().get("committed"))
+            except httpx.HTTPError:
+                committed = False
+            return txn, committed, time.perf_counter() - begun
+
+        balance_before = balance_of(client, base_url, account)
+        rotate_after = {count * (step + 1) // (rotations + 1) for step in range(rotations)}
+        started = time.perf_counter()
+        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+            pending = [pool.submit(deposit, txn) for txn in txns]
+            for done, future in enumerate(concurrent.futures.as_completed(pending), start=1):
+                txn, committed, latency = future.result()
+                latencies.append(latency)
+                if not committed:
                     failures.append(txn)
-            except httpx.HTTPError as error:
-                failures.append(f"{txn}:{error}")
-    elapsed = time.perf_counter() - started
+                if done in rotate_after:
+                    rotation_results.append(client.post(f"{base_url}/rotate").json())
+        elapsed = time.perf_counter() - started
+        credited = balance_of(client, base_url, account) - balance_before
+        applied = set(client.get(f"{node_url}/state/txns").json()["applied_txns"])
+
+    lost = [txn for txn in txns if txn not in applied]
+    latencies.sort()
     return {
         "sent": count,
+        "workers": workers,
         "failed": len(failures),
-        "failures": failures,
-        "rotation": rotation_result,
-        "txns": txns,
-        "elapsed_seconds": round(elapsed, 6),
-        "throughput_ops_per_second": round(count / max(elapsed, 1e-9), 3),
-    }
-
-
-def verify_exactly_once(node_url: str, txns: list[str]) -> dict:
-    with httpx.Client(timeout=10.0) as client:
-        applied = client.get(f"{node_url.rstrip('/')}/state/txns").json()["applied_txns"]
-    applied_set = set(applied)
-    missing = [txn for txn in txns if txn not in applied_set]
-    duplicates = [txn for txn in txns if applied.count(txn) > 1]
-    extra_unexpected = len(applied_set) - len(applied_set & set(txns))
-    return {
-        "server_applied_count": len(applied),
-        "lost": missing,
-        "duplicated": duplicates,
-        "unexpected_server_txns": extra_unexpected,
-        "exactly_once": not missing and not duplicates,
+        "lost": lost,
+        "balance_credited": credited,
+        "exactly_once": not lost and credited == count,
+        "rotations": rotation_results,
+        "elapsed_seconds": round(elapsed, 3),
+        "throughput_ops_per_second": round(count / elapsed, 3),
+        "latency_mean_ms": round(sum(latencies) / count * 1000, 3),
+        "latency_p95_ms": round(latencies[int(0.95 * (count - 1))] * 1000, 3),
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", required=True, help="rotation controller base URL")
-    parser.add_argument("--node", required=True, help="a consensus replica base URL for state verification")
-    parser.add_argument("--count", type=int, default=20)
-    parser.add_argument("--rotate-at", type=int, default=None)
-    parser.add_argument("--json-out", action="store_true")
+    parser.add_argument("--node", required=True, help="a correct replica base URL for state verification")
+    parser.add_argument("--count", type=int, default=60)
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--rotations", type=int, default=3)
     args = parser.parse_args()
-    load = send_load(args.api, args.count, args.rotate_at)
-    verification = verify_exactly_once(args.node, load["txns"])
-    payload = {k: v for k, v in load.items() if k != "txns"}
-    payload["verification"] = verification
-    print(json.dumps(payload, indent=2, sort_keys=True) if args.json_out else json.dumps(payload, sort_keys=True))
-    return 0 if verification["exactly_once"] and load["failed"] == 0 else 1
+    result = run_load(args.api, args.node, args.count, args.workers, args.rotations)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["exactly_once"] and not result["failed"] else 1
 
 
 if __name__ == "__main__":

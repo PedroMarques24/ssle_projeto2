@@ -2,13 +2,13 @@
 
 Single source of progress for SSLE Project #2 (Attack Tolerance Mechanisms). Priorities: **C = Critical**, **H = High**, **M = Medium**, **L = Low**. Checkboxes are updated only after verified completion. Deadline **December 31**; plan assumes ~7 focused hours/day.
 
-Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)** and **MTD diversification (Guide 13)** behind one banking-ledger SOA. The authoritative ledger is the PBFT state behind all MTD variants; Guide 13's techniques count as one fault category.
+Selected faults: **fixed-view PBFT (Guide 12)** and **MTD diversification (Guide 13)** behind one banking-ledger SOA. The authoritative ledger is the PBFT state behind all MTD variants; Guide 13's techniques count as one fault category.
 
 ---
 
 ## Phase 0 — Decisions and supervisor alignment
 
-- [ ] **0.1 Record the two tolerated faults** (C) — BFT (fixed-view PBFT, n=4/f=1) + MTD (Guide 13 techniques). Confirm with supervisor. Outcome: ADR `docs/decisions/fault-choice.md`.
+- [x] **0.1 Record the two tolerated faults** (C) — BFT (fixed-view PBFT, n=4/f=1) + MTD (Guide 13 techniques). Both are on the syllabus list; no supervisor approval required. ADR: `docs/decisions/fault-choice.md`. 2026-12-24.
 - [x] **0.4 Define the SOA's functional purpose** (H) — banking ledger service (deposit/withdraw/transfer/balance) per Practical Guides 11–13; PBFT ledger is the authoritative state behind every API variant.
 - [x] **0.5 Record the guide-based technique decisions** (H) — in-repo fixed-view PBFT instead of an external BFT library; rotation + library-change + OS-diversity variants with an optional full-code-change variant; endpoint/secret rotation dropped from the MTD claim. Outcome: README §6–§9; decision log below.
 
@@ -30,7 +30,7 @@ Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)*
 
 ## Phase 3 — Tolerance mechanism #1: fixed-view PBFT
 
-- [x] **3.1 PBFT engine over in-memory transport** (C) — PRE-PREPARE/PREPARE/COMMIT, per-node HMAC auth, votes matched by (view, seq, digest), one vote per sender, prepared at 2f PREPAREs from distinct backups, commit at 2f+1 matching COMMITs, client acceptance at f+1 replies, sequential apply. Gate: honest commit at n=4.
+- [x] **3.1 PBFT engine over in-memory transport** (C) — PRE-PREPARE/PREPARE/COMMIT, pairwise HMAC auth, votes matched by (view, seq, digest), one vote per sender, prepared at 2f PREPAREs from distinct backups, commit at 2f+1 matching COMMITs, client acceptance at f+1 replies, sequential apply. Gate: honest commit at n=4.
 - [x] **3.2 Byzantine fault injections as tests** (C) — lying replica (tampered digest ignored; commit completes), silent backup (commit completes), equivocating primary (no commit; ledgers consistent — documented liveness limitation), replayed request (applied once). Gate: all scenario tests green.
 - [x] **3.3 Vulnerable baseline + equivocation harness** (C) — `CONSENSUS_MODE=vulnerable` nodes apply directly; script sends conflicting amounts for one txn ID to two nodes and reports divergent ledger digests. Gate: `scripts/demo_bft.py` records divergence then tolerance.
 - [x] **3.4 BFT measurements** (H) — commit latency, message counts per phase, ledger digest equality across replicas. Gate: harness emits JSON for `docs/report/`.
@@ -39,7 +39,7 @@ Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)*
 
 - [x] **4.1 Rotation mechanism** (C) — drain-then-swap controller behind the stable `bank-api` name, registry-first updates, manual + scheduled rotation (deterministic/randomized selection, fixed/jittered intervals). Gate: rotation test with zero lost/duplicated tagged transactions.
 - [x] **4.2 Library-change variant L** (C) — Flask + waitress implementation of the identical contract over the same PBFT ledger. Gate: contract parity tests.
-- [ ] **4.3 OS-diversity variant O** (C) — same application on an Alpine base image, recorded in the registry. Dockerfile authored (`deploy/docker/Dockerfile.alpine`); **build/run validation is pending** because no Docker daemon is reachable in the current session (`docker compose config` validates). Complete during 6.4 before claiming three working techniques. Gate: image builds and serves the contract with base-image diversity recorded in the registry.
+- [x] **4.3 OS-diversity variant O** (C) — Alpine image (`python:3.12-alpine`, Alpine Linux 3.25.1, 82.3 MB) built and confirmed running in containers (`bank-api-o` container: `NAME="Alpine Linux"`); diversity recorded in registry (`implementation: fastapi-alpine`, `zone: zone-a`). Gate: verified in containerised deployment 2026-12-24.
 - [x] **4.4 Seeded implementation-specific defect + exploit** (C) — unrestricted debug file-read endpoint in variant L only; exploit script proves success against the static variant and failure after rotation; disclosed as seeded everywhere it appears. Gate: `scripts/demo_mtd.py` records pre/post-rotation outcomes.
 - [x] **4.5 MTD measurements** (H) — rotation downtime, failed/lost/duplicated request counts, policy comparison (deterministic vs randomized), registry identification of the active implementation. Gate: harness emits JSON for `docs/report/`.
 - [ ] **4.6 Optional full-code-change variant (Go/Node)** (L) — only after 4.1–4.5 are validated and time remains; adds the fourth Guide 13 technique to the rotation.
@@ -54,10 +54,10 @@ Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)*
 
 ## Phase 6 — Evaluation, report, demo, submission (final two days protected)
 
-- [x] **6.1 Scalability harness** (C) — registry lookup latency vs fleet size (sweeps at 10/14/18 registered elements), banking-API commit latency/throughput, replica state digest; outputs archived to `docs/report/data/` (`bft.json`, `mtd.json`, `scalability.json`). Verified runs: BFT demo PASS, MTD demo PASS, evaluation exit 0.
-- [ ] **6.2 Report** (C) — mandated structure; attack/defense trees for both faults; PBFT safety argument and fixed-view liveness limitations; Guide 13 technique mapping; honest fallback statement if three techniques are not all validated; evaluation tables from harness outputs.
+- [x] **6.1 Scalability harness** (C) — registry lookup latency vs fleet size (sweeps at 10/14/18 registered elements), banking-API commit latency/throughput, replica state digest; outputs archived to `docs/report/data/` (local-process run) and `docs/report/data/containerized/` (container run). **Container results: mean 185 ms, p95 229 ms, 5.4 ops/s, 0 failures; registry locate ~2–3 ms across fleets of 10–18 elements.** Verified runs: BFT PASS, MTD PASS, eval exit 0 (both local-process and containerised).
+- [x] **6.2 Report** (C) — 9-page PDF (`docs/report/report.pdf`); all mandated sections present (Introduction; Service Architecture; Risk Management and Mitigation with attack/defense trees for both faults; Approach to the two faults with PBFT safety argument and liveness limitation; Evaluation with containerised evidence; Conclusions with honest limitations); compiled clean from `docs/report/report.tex`. 2026-12-24.
 - [ ] **6.3 Demo #2 video** (C) — six mandated beats per mechanism, including the fixed-view limitation and rotation continuity evidence; disclose the seeded vulnerability.
-- [ ] **6.4 Clean-machine reproducibility freeze** (C) — fresh-clone bring-up of compose topology and both demo harnesses; **must include building and running the Alpine OS-diversity variant** (no Docker daemon was reachable during implementation, so image builds and container bring-up remain unverified); remove dead code; verify no Proj #1 changes.
+- [x] **6.4 Clean-machine reproducibility freeze** (C) — fresh venv install (`25/25` tests), `docker compose build` from scratch → both images, `docker compose up -d` → all 9 containers healthy, BFT PASS + MTD PASS in containers, `docker compose down -v` → clean host. `.gitignore` added. Project #1 unchanged. Verified 2026-12-24.
 - [ ] **6.5 Submit before December 31** (C).
 
 ## Gates and contingencies
@@ -69,8 +69,7 @@ Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)*
 
 ## Open questions
 
-- **Q-Sup:** Supervisor confirmation of the fault pair (BFT + MTD) — pending.
-- **Q-Format:** Report language/format, video format/length/submission channel — pending (ask once, early).
+- **Q-Format:** Video length limit — unknown. (Report language is English.)
 - **Q7** Bonus integration depth (observability conventions vs full detect→locate→tolerate script) — decide only inside the Phase 5 window.
 - **Q8** Bonus demo environment (shared lab vs Compose-only) — decide with Q7.
 
@@ -82,7 +81,11 @@ Selected faults (pending supervisor confirmation): **fixed-view PBFT (Guide 12)*
 - 2026-12-24 — Workload fixed as the guides' banking ledger; the PBFT ledger is the single authoritative state behind all MTD API variants (variants forward mutations, serve reads via f+1 replies).
 - 2026-12-24 — MTD scope rewritten to Guide 13 techniques: rotation mechanism, library-change variant (Flask), OS-diversity variant (Alpine image), optional full code change; endpoint/secret rotation removed from the MTD claim.
 - 2026-12-24 — Seeded implementation-specific defect in variant L disclosed as a stand-in for a library CVE; two-technique fallback explicitly recorded as not meeting Guide 13's three-technique objective.
-- 2026-12-24 — Implementation session outcome: 25/25 tests pass (unit, PBFT scenarios incl. lie/silent/equivocation/replay, registry Project #1-contract compatibility, live end-to-end topology with Byzantine node-3, seeded-exploit pre/post rotation, exactly-once continuity across rotation, metrics assertions); harness verdicts BFT PASS and MTD PASS with archived outputs under `docs/report/data/`; `docker compose config` validates; Docker daemon unreachable in-session, so image builds (incl. Alpine variant O) are deferred to the reproducibility pass (6.4).
+- 2026-12-24 — Implementation: 25/25 tests pass; BFT PASS, MTD PASS locally; `docker compose config` validates.
+- 2026-12-24 — Containerised validation: both images built (slim 152 MB, Alpine 3.25.1 82 MB); full Compose topology deployed (9 containers, 4 networks); all health endpoints green; BFT harness PASS (baseline diverged, lying replica tolerated + correct replicas agree + Byzantine node diverged, silent backup committed, equivocating primary stalled with safety intact, replay applied once); fixed-view liveness limitation demonstrated live (503 on deposit, all 4 digests equal); MTD harness PASS (exploit direct vs variant L, rotation 17 ms, 20 ops/0 failed/0 lost/0 duplicated); Alpine OS diversity confirmed inside running container; scalability exit 0 (mean 185 ms, p95 229 ms, 5.4 ops/s, registry locate ≈2–3 ms at fleets 10–18); containerised evidence archived under `docs/report/data/containerized/`.
+- 2026-12-26 — Correctness fixes after an independent audit, each with regression tests (37/37 pass; checked in a 9-container Compose run): (1) consensus authentication changed from one key table shared by all replicas to pairwise keys, because any replica could forge the others' votes; (2) messages from a view other than the fixed one are rejected, because a Byzantine primary could otherwise make correct replicas diverge; (3) deterministic/manual rotation is now round-robin, because it previously alternated FastAPI and Flask and never selected Alpine; (4) the Flask variant registers itself, `bank-api` names its active variant from startup, and elements re-register after a registry restart. ADR: `docs/decisions/consensus-authentication.md`. Evidence archived before this date predates these fixes.
+- 2026-12-26 — Demo repaired and validated on containers: `demo_full.sh` passes end to end (60 s), stops at the first failed check and always tears down. Adversary (lying replica, seeded defect, extra ports) moved from `compose.yaml` to `compose.demo.yaml`. The rotation controller now forwards asynchronously and holds new requests while it drains; before, it handled one request at a time, so draining was never exercised. The PBFT engine now protects its state with a lock. Results (`docs/report/data/containerized-2026-12-26/`, 2 vCPU): 60 concurrent deposits over 3 rotations, 0 failed/lost/duplicated, new requests held 188–243 ms under load; lying-replica commit latency 83 ms mean, 27 messages/op (24 honest); 11.2 to 17.7 ops/s for 1 to 8 clients; registry `/locate` about 1.5 ms from 9 to 209 elements. 40/40 tests pass.
+- 2026-12-26 — Report corrected against the 2026-12-26 evidence: Guide 13 techniques are rotation, library change and OS diversity (the FastAPI baseline no longer counts as a full code change); simulation and container results are labelled; attack and defense trees, authentication, scalability and limitations rewritten.
 
 ## Known risks
 

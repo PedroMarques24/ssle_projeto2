@@ -1,0 +1,28 @@
+{
+  "banking_api": {
+    "failures": 0,
+    "latency_mean_ms": 184.993,
+    "latency_p95_ms": 228.912,
+    "operations": 30,
+    "throughput_ops_per_second": 5.406
+  },
+  "registry_scaling": {
+    "fleet_10": {
+      "list_services_mean_ms": 3.885,
+      "lookup_locate_mean_ms": 3.096
+    },
+    "fleet_14": {
+      "list_services_mean_ms": 2.574,
+      "lookup_locate_mean_ms": 2.168
+    },
+    "fleet_18": {
+      "list_services_mean_ms": 2.338,
+      "lookup_locate_mean_ms": 2.134
+    }
+  },
+  "replica_state": {
+    "applied_txn_count": 50,
+    "digest": "b0c75949a5563f945766b6ace71007443a6f6b820224d3028bb56ebbf180377c",
+    "replica": "node-0"
+  }
+}
