@@ -3,7 +3,7 @@
 > **Primary specification:** `Lesson13-Project2.pdf` (course "Security in Large Scale Systems", Week 13, Project #2, deadline **December 31**).
 > **Course material for the two selected techniques:** Practical Guides 11–13 and lecture decks in `docs/references/` (`SSLE_Lesson11-Guide9_Paxos_v0.pdf`, `SSLE_Lesson12-Byzantine_v0.pdf`, `SSLE_Lesson13-Guide12_v0.pdf`, plus `Lesson12-Paxos.pdf`, `Lesson13-ByzantineFaults.pdf`, `Lesson14-MTD.pdf`; `Lesson15-SupplyChain.pdf` is unused).
 > This README is the main project documentation and is updated whenever a significant decision or architectural change occurs.
-> Sections marked **[Spec]** come from the PDF; sections marked **[Recommendation]** are engineering choices by the project team.
+> Sections marked **[Spec]** come from the PDF; sections marked **[Recommendation]** are engineering choices made for this project.
 
 ---
 

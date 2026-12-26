@@ -193,7 +193,7 @@ pause
 
 beat "EXPLOITATION — static deployment running variant L (Flask)"
 cat <<'EOF'
-Variant L has a file-read endpoint, /debug/fs, that we SEEDED on purpose. It
+Variant L has a file-read endpoint, /debug/fs, SEEDED on purpose. It
 stands in for a library-specific CVE; it is not a real Flask vulnerability and
 exists only when the demonstration overlay enables it.
 EOF

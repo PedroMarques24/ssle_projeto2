@@ -101,7 +101,7 @@ Project~\#1 trigger the MTD response (Section~\ref{sec:p1}).
 There is no view change, so a faulty primary stops the service, although it
 cannot corrupt the ledger.  Rotation shortens the exposure to an exploit but
 does not remove the flaw.  The vulnerability used in the MTD demonstration was
-planted by us, and is not a real vulnerability of Flask.
+planted on purpose, and is not a real vulnerability of Flask.
 Section~\ref{sec:conclusions} discusses these and other limitations.
 
 %% ═══════════════════════════════════════════════════════════════════════════
@@ -167,6 +167,12 @@ the controller updates this entry before it lets new requests through.
 All components are Docker containers.  Four Compose networks (\texttt{core} and
 three zones) model geographic placement on a single host.
 
+Project~\#1 combined Docker, Kubernetes and Incus, and getting all of it to work
+on a single, modest computer was very difficult.  This project therefore uses
+Compose alone, which is lighter and easier to reproduce.  The tolerance mechanisms lose
+nothing: Kubernetes restarts containers that crash, but does not detect a replica
+that lies or replace an implementation under attack.
+
 \begin{lstlisting}
 docker compose -f deploy/compose.yaml up --build -d   # normal deployment
 ./scripts/demo_full.sh                                # full demonstration
@@ -198,9 +204,9 @@ vulnerability and the extra local ports that the demonstration needs.
 Figure~\ref{fig:adt1} shows how one replica could corrupt the ledger, and what
 counters each attack.
 
-A2 and A3 came from auditing our own prototype.  An earlier version gave all
-replicas the same key table and did not check the view number, and we could make
-correct replicas diverge with either attack.  Both are now regression tests.
+A2 and A3 came from auditing an earlier prototype.  That version gave all
+replicas the same key table and did not check the view number, and either attack
+could make correct replicas diverge.  Both are now regression tests.
 The lesson is that the quorum rule is only as strong as the authentication of
 the votes it counts.
 
@@ -374,7 +380,7 @@ Rotation can be requested by the operator or scheduled.  A request needs a
 secret token, because an attacker who could rotate at will could bring the
 vulnerable variant back.  The next variant is chosen in round-robin
 order or at random, and in random mode the interval also varies.  Random
-rotation is harder to predict and is the better choice against attack B4.  Our
+rotation is harder to predict and is the better choice against attack B4.  The
 evaluation uses rotation on request, so that each step can be checked, except
 in Section~\ref{sec:p1}.
 
@@ -389,7 +395,7 @@ always.
 \subsubsection{Seeded vulnerability}
 
 To show an exploit safely, variant~L can expose \texttt{/debug/fs}, which reads
-any file in its container.  \textbf{We planted this endpoint ourselves.}  It
+any file in its container.  \textbf{This endpoint was planted on purpose.}  It
 stands in for a vulnerability of one library, and is not a real vulnerability of
 Flask.  It exists only when the demonstration overlay enables it, and the
 normal deployment answers 404 on every variant.
@@ -612,8 +618,8 @@ is stopped by scheduled rotation alone.
 
 Alerts are a new attack surface, because an attacker can raise them on purpose.
 The responder acts at most once a minute per element, and does not choose a
-probed variant for ten minutes, although scheduled rotation still can.  Wazuh was not running in this test.  We only
-checked that the log line of the edge contains the text matched by the Shellshock
+probed variant for ten minutes, although scheduled rotation still can.  Wazuh was not running in this test.  The only
+check was that the log line of the edge contains the text matched by the Shellshock
 rule of Project~\#1.
 
 %% ═══════════════════════════════════════════════════════════════════════════
@@ -628,7 +634,7 @@ failed after rotation, and no transaction was lost or repeated while variants
 were swapped under load.  Keeping a single authoritative ledger behind all
 variants is what makes the two mechanisms work together.  Connecting the
 detection of Project~\#1 to rotation reduced the exposure further, from 30\,s to
-between 8 and 21\,s in our trials.
+between 8 and 21\,s in four trials.
 
 \subsection*{Limitations and future work}
 
@@ -656,8 +662,8 @@ between 8 and 21\,s in our trials.
         every variant.  A version in another language, Guide~13's full code
         change, is the next step.
   \item \textbf{Only one rotation schedule was measured.}  Scheduled rotation ran
-        every 30\,s, in a fixed order.  We did not measure how other intervals
-        or random rotation affect an attacker.
+        every 30\,s, in a fixed order.  The effect of other intervals or of random
+        rotation on an attacker was not measured.
   \item \textbf{The controller is a single point of failure}, and is not itself
         diversified.
 \end{itemize}

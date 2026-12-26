@@ -129,7 +129,7 @@ def registration_enabled(settings: Settings) -> bool:
 
 
 async def maintain_registration(settings: Settings, payload: Callable[[], dict]) -> None:
-    """Register, then heartbeat; re-register whenever the registry lost us.
+    """Register, then heartbeat; re-register whenever the registry lost the entry.
 
     The payload is evaluated at each registration so an element whose identity
     changes over time (the rotation controller) never re-registers stale data.
