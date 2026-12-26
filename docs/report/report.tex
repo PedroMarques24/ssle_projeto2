@@ -59,6 +59,8 @@
 \author{Pedro Marques — 118895}
 \date{December 2026}
 
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\nolinkurl{#1}}}
+
 \begin{document}
 \maketitle
 \tableofcontents
@@ -70,16 +72,17 @@
 
 This report describes two attack-tolerance mechanisms built into a
 service-oriented architecture (SOA), and evaluates how well they work and how
-they scale.  The system is a replicated banking ledger that offers deposits,
+they scale.  Tolerance means that the service stays correct even when a fault is
+present~\cite{avizienis}.  The system is a replicated banking ledger that offers deposits,
 withdrawals and atomic transfers.  It tolerates two faults from the course
 syllabus:
 
 \begin{enumerate}[nosep]
-  \item \textbf{Byzantine faults}, through distributed consensus: the
+  \item \textbf{Byzantine faults}~\cite{byzgen}, through distributed consensus: the
         normal case of PBFT~\cite{pbft} in a fixed view, over four replicas
         ($n = 3f+1$, $f = 1$).
   \item \textbf{Implementation-specific exploits}, through Moving Target
-        Defense (MTD): three of the techniques in Practical
+        Defense (MTD)~\cite{okhravi}: three of the techniques in Practical
         Guide~13~\cite{mtd}, namely \emph{rotation}, \emph{library change}
         (FastAPI and Flask) and \emph{operating-system diversity} (Debian and
         Alpine).
@@ -112,7 +115,7 @@ Section~\ref{sec:conclusions} discusses these and other limitations.
 
 Clients can \texttt{deposit}, \texttt{withdraw}, \texttt{transfer} and read a
 \texttt{balance}.  Five accounts, one per continent, start with EUR\,100 each,
-as in the banking prototype of Practical Guide~11.  Balances may not become
+as in the banking prototype of Practical Guide~11~\cite{paxosguide}.  Balances may not become
 negative, transfers are atomic, and each operation carries a transaction ID
 that the ledger uses to apply it only once.
 
@@ -151,8 +154,8 @@ need $f+1$ matching answers, so one lying replica cannot falsify them.
 \subsection{Identification and incident location}
 
 Each element registers itself with its \texttt{name}, \texttt{url} and
-\texttt{location} (the container it runs in), which is the Project~\#1
-contract, plus three new fields: \texttt{zone}, \texttt{implementation} and
+\texttt{location} (the container it runs in), which is
+the Project~\#1~\cite{p1} contract, plus three new fields: \texttt{zone}, \texttt{implementation} and
 \texttt{responsibilities}.  Entries expire after 30\,s without a heartbeat, and
 elements register again if the registry restarts.
 
@@ -202,7 +205,8 @@ vulnerability and the extra local ports that the demonstration needs.
 \subsection{Fault~1: Byzantine ledger corruption}
 
 Figure~\ref{fig:adt1} shows how one replica could corrupt the ledger, and what
-counters each attack.
+counters each attack.  Attack-defense trees show both sides in one
+tree~\cite{kordy}.
 
 A2 and A3 came from auditing an earlier prototype.  That version gave all
 replicas the same key table and did not check the view number, and either attack
@@ -279,8 +283,10 @@ returns.}
 
 \subsubsection{Protocol}
 
-The implementation follows the normal case of PBFT as presented in Practical
-Guide~12~\cite{byz}:
+The ledger is a replicated state machine: replicas that start equal and apply
+the same operations in the same order stay equal~\cite{schneider}.  PBFT provides
+that order.  The implementation follows its normal case as presented in
+Practical Guide~12~\cite{byz}:
 
 \begin{enumerate}[nosep]
   \item An API variant submits an operation and its transaction ID to the
@@ -300,10 +306,11 @@ Guide~12~\cite{byz}:
 \end{enumerate}
 
 \paragraph{Authentication.}
-Each pair of replicas shares an HMAC key that no other replica holds, and every
+Each pair of replicas shares an HMAC~\cite{hmac} key that no other replica holds, and every
 message is authenticated separately for its recipient.  The code covers the
 sender, recipient, phase, view, sequence number, digest and transaction ID.  A
-Byzantine replica can therefore lie in its own name but cannot vote for others.
+Byzantine replica can therefore lie in its own name but cannot vote for others.  PBFT also uses symmetric
+keys instead of signatures, because they are faster~\cite{pbftrecovery}.
 
 \subsubsection{Why it works}
 
@@ -336,7 +343,7 @@ primary can prevent any operation from committing.
 
 \subsubsection{Techniques}
 
-\begin{table}[ht]
+\begin{table}[H]
 \small
 \centering
 \begin{tabular}{lp{9.6cm}}
@@ -355,6 +362,10 @@ Python. \\
 \end{tabular}
 \caption{Guide~13 techniques.  All belong to a single fault category.}
 \end{table}
+
+NIST lists diversity and unpredictability among the techniques for
+cyber-resilient systems~\cite{nist}.  Here, diversity comes from the variants and
+unpredictability from random rotation.
 
 The variants are not equally diverse.  P and O run the same application code, so
 a flaw in that code affects both.  L has its own HTTP layer, but shares the
@@ -386,7 +397,8 @@ in Section~\ref{sec:p1}.
 
 \subsubsection{Why it works}
 
-The exploit depends on one implementation.  After a rotation, the same request
+The exploit depends on one implementation.  Many attacks need precise knowledge
+of the target, and diversity makes that knowledge uncertain~\cite{larsen}.  After a rotation, the same request
 reaches a different one and fails, and the attacker has to identify the target
 again.  With three variants in round-robin order and equal intervals, a flaw in
 only one of them is reachable for about one third of the time, instead of
@@ -526,7 +538,8 @@ Concurrent clients & Mean latency & p95 latency & Throughput \\
 rises by 58\% while latency grows almost fivefold (Table~\ref{tab:load}).  Every
 operation passes through one primary, replicas exchange one HTTP request per
 message, and all containers share two CPUs.  Batching several operations into
-one consensus round is the usual remedy.
+one consensus round, as PBFT does under load~\cite{pbftrecovery}, would reduce
+this cost.
 
 More replicas tolerate more faults but do not add capacity.  An honest
 operation costs $2n(n-1)$ messages, and the simulation measured exactly that:
@@ -579,8 +592,8 @@ optional overlay connects them, without changing any file of Project~\#1:
 
 \begin{enumerate}[nosep]
   \item \textbf{Detect.}  An edge in front of \texttt{bank-api} runs the
-        middleware of Project~\#1.  It blocks Shellshock probes, and
-        Prometheus evaluates the original alert rules of Project~\#1.
+        middleware of Project~\#1.  It blocks Shellshock~\cite{shellshock} probes, and
+        Prometheus evaluates the original alert rules of Project~\#1~\cite{promrules}.
   \item \textbf{Locate.}  A responder asks the registry where the attacked
         element is and what it is running.  The registry also holds the
         services of Project~\#1.
@@ -641,17 +654,19 @@ between 8 and 21\,s in four trials.
 \textbf{Byzantine fault tolerance}
 \begin{itemize}[nosep]
   \item \textbf{No view change.}  A faulty primary stops the service until an
-        operator intervenes.  A view-change protocol would restore progress
-        automatically.
+        operator intervenes.  The view-change protocol of PBFT~\cite{pbft} would
+        restore progress automatically.
   \item \textbf{No recovery of state.}  Ledgers are in memory, and a replica
         that misses messages cannot catch up.  Persistent logs, retransmission
-        and checkpoints are needed.
+        and checkpoints are needed, and PBFT can also recover replicas
+        proactively~\cite{pbftrecovery}.
   \item \textbf{Clients are not authenticated.}  PBFT makes replicas agree on an
         order, not on whether the account owner asked for it.  Requests should
         be signed by the client.
   \item \textbf{Replicas are identical.}  They run the same code, so one bug
-        could affect more than $f$ of them.  Applying diversification to the
-        replicas would make the $f=1$ assumption more credible.
+        could affect more than $f$ of them.  Running a different
+        implementation in each replica, as BASE does~\cite{base}, would make the
+        $f=1$ assumption more credible.
 \end{itemize}
 
 \textbf{Moving Target Defense}
@@ -679,20 +694,97 @@ between 8 and 21\,s in four trials.
 \end{itemize}
 
 %% ── References ────────────────────────────────────────────────────────────
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
+\raggedright
+\bibitem{avizienis}
+  A.~Avizienis, J.-C.~Laprie, B.~Randell and C.~Landwehr,
+  ``Basic Concepts and Taxonomy of Dependable and Secure Computing,''
+  \textit{IEEE Transactions on Dependable and Secure Computing}, vol.~1, no.~1,
+  pp.~11--33, 2004.  \doi{10.1109/TDSC.2004.2}
+
+\bibitem{byzgen}
+  L.~Lamport, R.~Shostak and M.~Pease,
+  ``The Byzantine Generals Problem,''
+  \textit{ACM Transactions on Programming Languages and Systems}, vol.~4, no.~3,
+  pp.~382--401, 1982.  \doi{10.1145/357172.357176}
+
 \bibitem{pbft}
   M.~Castro and B.~Liskov,
   ``Practical Byzantine Fault Tolerance,''
-  \textit{Proc.\ OSDI}, 1999.
+  \textit{Proc.\ 3rd Symposium on Operating Systems Design and Implementation
+  (OSDI)}, pp.~173--186, 1999.
   \url{https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf}
+
+\bibitem{okhravi}
+  H.~Okhravi, T.~Hobson, D.~Bigelow and W.~Streilein,
+  ``Finding Focus in the Blur of Moving-Target Techniques,''
+  \textit{IEEE Security \& Privacy}, vol.~12, no.~2, pp.~16--26, 2014.
+  \doi{10.1109/MSP.2013.137}
 
 \bibitem{mtd}
   Security in Large Scale Systems, Practical Guide~13,
   ``Moving Target Defense: Diversification Techniques,'' December 2025.
 
+\bibitem{paxosguide}
+  Security in Large Scale Systems, Practical Guide~11,
+  ``Distributed Consensus Protocols: Paxos and Raft,'' November 2026.
+
+\bibitem{p1}
+  P.~Marques,
+  ``Project~1 --- Threat Detection, Monitoring and Prevention,''
+  project report, Security in Large Scale Systems, November 2026.
+
+\bibitem{kordy}
+  B.~Kordy, S.~Mauw, S.~Radomirovi\'c and P.~Schweitzer,
+  ``Attack--Defense Trees,''
+  \textit{Journal of Logic and Computation}, vol.~24, no.~1, pp.~55--87, 2014.
+  \doi{10.1093/logcom/exs029}
+
+\bibitem{schneider}
+  F.~B.~Schneider,
+  ``Implementing Fault-Tolerant Services Using the State Machine Approach: A
+  Tutorial,'' \textit{ACM Computing Surveys}, vol.~22, no.~4, pp.~299--319, 1990.
+  \doi{10.1145/98163.98167}
+
 \bibitem{byz}
   Security in Large Scale Systems, Practical Guide~12,
   ``Distributed Consensus Problems: Byzantine Faults,'' December 2026.
+
+\bibitem{hmac}
+  H.~Krawczyk, M.~Bellare and R.~Canetti,
+  ``HMAC: Keyed-Hashing for Message Authentication,'' RFC~2104, 1997.
+  \doi{10.17487/RFC2104}
+
+\bibitem{pbftrecovery}
+  M.~Castro and B.~Liskov,
+  ``Practical Byzantine Fault Tolerance and Proactive Recovery,''
+  \textit{ACM Transactions on Computer Systems}, vol.~20, no.~4, pp.~398--461,
+  2002.  \doi{10.1145/571637.571640}
+
+\bibitem{nist}
+  R.~Ross, V.~Pillitteri, R.~Graubart, D.~Bodeau and R.~McQuaid,
+  \textit{Developing Cyber-Resilient Systems}, NIST Special Publication 800-160,
+  vol.~2, rev.~1, 2021.  \doi{10.6028/NIST.SP.800-160v2r1}
+
+\bibitem{larsen}
+  P.~Larsen, A.~Homescu, S.~Brunthaler and M.~Franz,
+  ``SoK: Automated Software Diversity,''
+  \textit{Proc.\ IEEE Symposium on Security and Privacy}, pp.~276--291, 2014.
+  \doi{10.1109/SP.2014.25}
+
+\bibitem{shellshock}
+  CVE Program, ``CVE-2014-6271'' (Shellshock), 2014.
+  \url{https://www.cve.org/CVERecord?id=CVE-2014-6271}
+
+\bibitem{promrules}
+  Prometheus, ``Alerting rules,'' documentation, accessed December 2026.
+  \url{https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/}
+
+\bibitem{base}
+  M.~Castro, R.~Rodrigues and B.~Liskov,
+  ``BASE: Using Abstraction to Improve Fault Tolerance,''
+  \textit{ACM Transactions on Computer Systems}, vol.~21, no.~3, pp.~236--269,
+  2003.  \doi{10.1145/859716.859718}
 \end{thebibliography}
 
 \end{document}
