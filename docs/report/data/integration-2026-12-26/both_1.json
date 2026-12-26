@@ -1,0 +1,57 @@
+{
+  "active_variant_at_end": "alpine",
+  "case": "both",
+  "checks": {
+    "bank_incident_located_and_rotated": true,
+    "client_unaffected": true,
+    "exploit_stopped": true,
+    "ingestion_incident_located_only": true,
+    "only_expected_answers_to_the_exploit": true,
+    "probes_handled_as_expected": true
+  },
+  "deposits_failed": 0,
+  "deposits_sent": 7,
+  "exploits_succeeded": 11,
+  "incidents": [
+    {
+      "action": "rotated",
+      "alert": "ShellshockAttackDetected",
+      "alert_active_at": "2026-12-26T15:27:33.056648625Z",
+      "detected_at": 1798298853.0859323,
+      "element": "bank-api",
+      "implementation": "flask",
+      "logical_location": "core",
+      "physical_location": "container:rotation",
+      "responded_at": 1798298853.126615,
+      "rotation": {
+        "downtime_seconds": 0.014392,
+        "drained": true,
+        "from": "flask",
+        "inflight_at_start": 0,
+        "rotated": true,
+        "rotations": 1,
+        "to": "alpine"
+      }
+    },
+    {
+      "action": "located",
+      "alert": "TelemetryFraudDetected",
+      "alert_active_at": "2026-12-26T15:27:33.056648625Z",
+      "detected_at": 1798298853.1267028,
+      "element": "ingestion",
+      "implementation": "",
+      "logical_location": "container:ingestion",
+      "physical_location": "container:ingestion",
+      "responded_at": 1798298853.1322794
+    }
+  ],
+  "observed_seconds": 13.2,
+  "probe_statuses": [
+    403
+  ],
+  "probes_sent": 7,
+  "seconds_alert_to_rotation": 0.07,
+  "seconds_exploitable": 11.3,
+  "seconds_first_probe_to_alert": 10.4,
+  "verdict": "PASS"
+}

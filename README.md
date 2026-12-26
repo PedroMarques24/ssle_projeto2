@@ -168,18 +168,21 @@ projeto2/
 
 Project #1 lives at `~/Documents/ssle/projeto` (threat detection/monitoring/prevention) and is **strictly read-only**. Verified facts used here: its registry contract (`/register`, `/heartbeat/{name}`, `/unregister/{name}`, `/services` with TTL purge), middleware conventions (`/healthz`, `/metrics`, per-IP rate limiting), metric families (`service_http_requests_total`, `service_security_events_total{service,threat,source_ip}`, …) and structured log markers (`SSLE_RATE_LIMIT`, `SSLE_SECURITY_ALERT <threat>`), plus its Incus/K3s/Wazuh lab.
 
-Integration strategy — **compatible contracts and shared conventions, implemented exclusively in this repository**:
+**What it does.** Project 1 detects, Project 2 locates and tolerates. An edge running Project 1's unmodified middleware protects `bank-api`; its alert rules fire on a known attack (Shellshock); a responder resolves the element through the registry and rotates away from the variant being probed. The bank then no longer runs the implementation the attacker was working on, including for exploits that Project 1 has no rule for.
 
-- Project #2's registry implements Project #1's contract as a superset (Project #1-style registrations succeed unchanged); a compatibility test proves it.
-- Project #2 services adopt the same middleware conventions and emit tolerance events in the same style (`SSLE_TOLERANCE Byzantine…`, `SSLE_TOLERANCE MtdRotation…`, counter `service_security_events_total{threat="byzantine"|"mtd_rotation"}`), so Project #1's Prometheus/Wazuh plane can correlate them.
-- The smallest demonstrable loop: a Project #1-style detection event resolved through the Project #2 registry to the implicated element and zone, answered by an MTD rotation, with before/after metrics.
+```bash
+./scripts/demo_integration.sh            # P2 only, both, P1 only; about 1.5-2 min plus the image build
+P1_PATH=/path/to/projeto ./scripts/demo_integration.sh --yes --trials 3 --out DIR
+```
 
-Pushing a new Wazuh rules file to the shared manager is a state change on shared infrastructure and requires explicit authorization; it is never a dependency of the core demo. Integration is optional, removable (separate tests/scripts), and abandoned if it threatens the deadline. **Bonus status: objective, not achieved.**
+Result with rotation every 30 s (`docs/report/data/integration-2026-12-26/`): exploitable for 30 s with Project 2 only, 8-11 s with both, and the whole 40 s observation with Project 1 only. Delays of about 19 s are possible, because Project 1's rules are evaluated every 15 s.
+
+The integration is an overlay (`deploy/compose.p1.yaml`) that the core never uses; Project 1's directory is only read. Wazuh is not running: the demo only checks that the edge's log line matches the text of Project 1's rule 100220. Design and limits: `docs/decisions/integration-p2-p1.md`.
 
 ## 12. Environment and Configuration
 
 - Linux host, Docker + Docker Compose v2; Python 3.11+ with the repo venv for tests.
-- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (JSON map from each peer to the HMAC key shared with that peer only; a replica refuses to start if a peer key is missing); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`, `ROTATION_TOKEN` (required in the `X-Rotation-Token` header of `POST /rotate`; when empty, rotation on request is refused; `?avoid=<variant>` excludes a variant); variant L: `SEEDED_DEFECT` (`1` exposes the seeded `/debug/fs`; off by default); demo overlay only: `DEMO_CONSENSUS_MODE`, `DEMO_NODE0_MODE`, `DEMO_NODE3_MODE` (see `deploy/compose.demo.yaml`); bank API: `CONSENSUS_URLS`, `PRIMARY_URL`, `F`.
+- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (JSON map from each peer to the HMAC key shared with that peer only; a replica refuses to start if a peer key is missing); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`, `ROTATION_TOKEN` (required in the `X-Rotation-Token` header of `POST /rotate`; when empty, rotation on request is refused; `?avoid=<variant>` excludes a variant); variant L: `SEEDED_DEFECT` (`1` exposes the seeded `/debug/fs`; off by default); demo overlay only: `DEMO_CONSENSUS_MODE`, `DEMO_NODE0_MODE`, `DEMO_NODE3_MODE` (see `deploy/compose.demo.yaml`); responder (Project 1 overlay only): `ALERTS_URL`, `CONTROLLER_URL`, `HANDLED_ALERTS`, `RESPONSE_COOLDOWN_SECONDS`, `QUARANTINE_SECONDS`; bank API: `CONSENSUS_URLS`, `PRIMARY_URL`, `F`.
 - No hardcoded service addresses in application code; discovery and incident location go through the registry.
 
 ## 13. Installation and Setup
@@ -216,6 +219,8 @@ Evidence in `docs/report/data/`:
 | Folder | Provenance |
 |---|---|
 | `containerized-2026-12-26/` | Real containers, written by `demo_full.sh --out` |
+| `containerized-2026-12-26-clean-clone/` | The same script from a clean clone of commit `05796be`, with the machine also in use |
+| `integration-2026-12-26/` | Real containers with Project 1, written by `demo_integration.sh --out` |
 | `simulation-2026-12-26/` | In-process simulation |
 | `containerized/`, `*.json` | Earlier runs, before the 2026-12-26 fixes; `containerized/bft.json` is an in-process simulation. Kept for history, not for the report. |
 

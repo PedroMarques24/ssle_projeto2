@@ -1,0 +1,39 @@
+{
+  "checks": {
+    "both_orders_accepted": true,
+    "ledgers_diverged": true
+  },
+  "ledgers": {
+    "node-0": {
+      "applied": 1,
+      "asia": 130,
+      "digest": "f5a1ebfc0cfb3b7042f8e778ac101154a71eedeec90f3e29f44dbb90a00ec9ea",
+      "europe": 70
+    },
+    "node-1": {
+      "applied": 1,
+      "asia": 100,
+      "digest": "3c1dcf69171a6d19fdec3cb7e05a8b52960c8204c18b5457707954aba95201d2",
+      "europe": 1099
+    },
+    "node-2": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    },
+    "node-3": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    }
+  },
+  "mechanism": "byzantine-fault-tolerance",
+  "order_statuses": {
+    "node-0": 200,
+    "node-1": 200
+  },
+  "scenario": "baseline",
+  "verdict": "PASS"
+}

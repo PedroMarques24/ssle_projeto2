@@ -1,0 +1,20 @@
+{
+  "active_variant_at_end": "alpine",
+  "case": "p2_only",
+  "checks": {
+    "client_unaffected": true,
+    "exploit_stopped": true,
+    "only_expected_answers_to_the_exploit": true,
+    "probes_handled_as_expected": true
+  },
+  "deposits_failed": 0,
+  "deposits_sent": 16,
+  "exploits_succeeded": 30,
+  "observed_seconds": 32.1,
+  "probe_statuses": [
+    200
+  ],
+  "probes_sent": 17,
+  "seconds_exploitable": 30.1,
+  "verdict": "PASS"
+}

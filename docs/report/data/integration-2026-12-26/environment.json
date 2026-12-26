@@ -1,0 +1,8 @@
+{
+  "generated_by": "scripts/demo_integration.sh",
+  "rotation_interval_seconds": 30,
+  "project2_commit": "05796bedd7e143830fca5d53b9ce2763c80a8e21",
+  "project2_uncommitted_changes": true,
+  "project1_commit": "1f5489a0948d86ae1fd7d968d805c531731f86e0",
+  "project1_uncommitted_changes": false
+}

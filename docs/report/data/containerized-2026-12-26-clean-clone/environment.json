@@ -1,0 +1,10 @@
+{
+  "generated_by": "scripts/demo_full.sh",
+  "finished_at": "2026-12-26T15:23:49Z",
+  "kernel": "7.2.15+kali-amd64",
+  "cpus": 2,
+  "docker": "28.5.2+dfsg4",
+  "compose": "2.40.3-3",
+  "git_commit": "05796bedd7e143830fca5d53b9ce2763c80a8e21",
+  "uncommitted_changes": false
+}

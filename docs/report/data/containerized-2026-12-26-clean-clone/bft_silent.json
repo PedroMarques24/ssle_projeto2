@@ -1,0 +1,48 @@
+{
+  "checks": {
+    "conflicting_order_refused": true,
+    "correct_replicas_agree": true,
+    "correct_replicas_applied_everything": true,
+    "every_operation_committed": true,
+    "transfer_applied_as_ordered": true
+  },
+  "faulty_replica": "node-3",
+  "latency_mean_ms": 122.833,
+  "latency_p95_ms": 157.227,
+  "ledgers": {
+    "node-0": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "49496fa61f1fd18692343b0efa541e03ca9271bce8706fe890410bdd5a78819f",
+      "europe": 70
+    },
+    "node-1": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "49496fa61f1fd18692343b0efa541e03ca9271bce8706fe890410bdd5a78819f",
+      "europe": 70
+    },
+    "node-2": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "49496fa61f1fd18692343b0efa541e03ca9271bce8706fe890410bdd5a78819f",
+      "europe": 70
+    },
+    "node-3": {
+      "applied": 26,
+      "asia": 130,
+      "digest": "49496fa61f1fd18692343b0efa541e03ca9271bce8706fe890410bdd5a78819f",
+      "europe": 70
+    }
+  },
+  "mechanism": "byzantine-fault-tolerance",
+  "messages_per_operation": 24.0,
+  "note": "messages_per_operation includes those the silent replica composed but never sent",
+  "operations": 25,
+  "order_statuses": {
+    "node-0": 200,
+    "node-1": 409
+  },
+  "scenario": "silent",
+  "verdict": "PASS"
+}

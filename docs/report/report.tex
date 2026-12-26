@@ -68,7 +68,8 @@ variants can be swapped without moving any state.
 A registry records where each element runs, its zone, its implementation and
 its responsibilities.  This carries over the identification and
 incident-location requirements of Project~\#1 to a system whose active
-implementation changes over time.
+implementation changes over time.  As an optional extension, detections made by
+Project~\#1 trigger the MTD response (Section~\ref{sec:p1}).
 
 \paragraph{Main limitations.}
 There is no view change, so a faulty primary stops the service, although it
@@ -350,7 +351,8 @@ secret token, because an attacker who could rotate at will could bring the
 vulnerable variant back.  The next variant is chosen in round-robin
 order or at random, and in random mode the interval also varies.  Random
 rotation is harder to predict and is the better choice against attack B4.  Our
-evaluation uses rotation on request, so that each step can be checked.
+evaluation uses rotation on request, so that each step can be checked, except
+in Section~\ref{sec:p1}.
 
 \subsubsection{Why it works}
 
@@ -382,9 +384,9 @@ the folder
 \path{docs/report/data/containerized-2026-12-26/}.  Results marked
 \emph{simulation} run all replicas in one process without a network
 (folder \path{simulation-2026-12-26/}).  They are used only for message counts with
-more replicas and for the replay test of the ledger.  In addition, 49 automated
-tests cover the ledger, the protocol, crafted attacks, the registry and
-rotation.
+more replicas and for the replay test of the ledger.  In addition, 56 automated
+tests cover the ledger, the protocol, crafted attacks, the registry, rotation
+and the integration with Project~\#1.
 
 \subsection{Effectiveness of BFT}
 
@@ -537,6 +539,57 @@ all entries, so its cost would become visible with far more elements; an index
 by name and implementation would avoid that.  The registry is also a single
 instance, which makes it a single point of failure.
 
+\subsection{Integration with Project~\#1 (bonus)}
+\label{sec:p1}
+
+The two projects have complementary gaps.  Project~\#1 recognises known attacks
+but cannot stop an exploit it has no rule for.  MTD does not need to recognise
+the exploit, but rotates without knowing when an attack is under way.  An
+optional overlay connects them, without changing any file of Project~\#1:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Detect.}  An edge in front of \texttt{bank-api} runs the
+        middleware of Project~\#1.  It blocks Shellshock probes, and
+        Prometheus evaluates the original alert rules of Project~\#1.
+  \item \textbf{Locate.}  A responder asks the registry where the attacked
+        element is and what it is running.  The registry also holds the
+        services of Project~\#1.
+  \item \textbf{Tolerate.}  If the element can rotate, the responder rotates away
+        from the variant being probed.  Otherwise it only records the location.
+\end{enumerate}
+
+To compare, an attacker sends Shellshock probes and the seeded Flask exploit
+while a client makes deposits.  Project~\#1 has no rule for the second attack.  The data is in
+\path{docs/report/data/integration-2026-12-26/}.
+
+\begin{table}[ht]
+\small\centering
+\begin{tabular}{lll}
+\toprule
+Deployment & Shellshock probes & Flask exploit works for \\
+\midrule
+Project~\#1 only & blocked & all 40\,s observed \\
+Project~\#2 only, rotating every 30\,s & not blocked & 30\,s \\
+Both, rotating every 30\,s & blocked & 8, 9 and 11\,s (three trials) \\
+\bottomrule
+\end{tabular}
+\caption{Exposure with and without the integration.  No deposit failed in any
+run.}
+\end{table}
+
+Once the alert fired, rotation took less than half a second.  Almost all the
+delay is detection: Project~\#1 evaluates its rules every 15\,s, and an earlier
+trial that was not recorded took 19\,s.  The integration therefore helps only
+when the rotation interval is longer than this delay.  It also depends on the
+attacker triggering a known signature; one who sends only the unknown exploit
+is stopped by scheduled rotation alone.
+
+Alerts are a new attack surface, because an attacker can raise them on purpose.
+The responder acts at most once a minute per element, and does not choose a
+probed variant for ten minutes, although scheduled rotation still can.  Wazuh was not running in this test.  We only
+checked that the log line of the edge contains the text matched by the Shellshock
+rule of Project~\#1.
+
 %% ═══════════════════════════════════════════════════════════════════════════
 \section{Conclusions}
 \label{sec:conclusions}
@@ -547,7 +600,9 @@ split the ledger without consensus had no effect with PBFT, even with one
 replica lying or silent.  An exploit that always worked on a static deployment
 failed after rotation, and no transaction was lost or repeated while variants
 were swapped under load.  Keeping a single authoritative ledger behind all
-variants is what makes the two mechanisms work together.
+variants is what makes the two mechanisms work together.  Connecting the
+detection of Project~\#1 to rotation reduced the exposure further, from 30\,s to
+between 8 and 11\,s in our trials.
 
 \subsection*{Limitations and future work}
 
@@ -574,9 +629,9 @@ variants is what makes the two mechanisms work together.
   \item \textbf{Limited diversity.}  A flaw in Python or in shared code affects
         every variant.  A version in another language, Guide~13's full code
         change, is the next step.
-  \item \textbf{Scheduled rotation was not evaluated.}  Tests cover how the next
-        variant is chosen, but we did not measure how different intervals affect
-        an attacker.
+  \item \textbf{Only one rotation schedule was measured.}  Scheduled rotation ran
+        every 30\,s, in a fixed order.  We did not measure how other intervals
+        or random rotation affect an attacker.
   \item \textbf{The controller is a single point of failure}, and is not itself
         diversified.
 \end{itemize}
@@ -585,8 +640,10 @@ variants is what makes the two mechanisms work together.
 \begin{itemize}[nosep]
   \item All containers share one host with two CPUs, so zones are logical and
         there is no real network delay between them.
-  \item Measurements come from one run with small samples.  They show trends,
-        not precise performance.
+  \item Measurements come from one run with small samples.  A second run, while
+        the computer was also in use, was up to 43\% slower (6.4 to 11.9
+        operations/s for one to eight clients).  They show trends, not precise
+        performance.
 \end{itemize}
 
 %% ── References ────────────────────────────────────────────────────────────

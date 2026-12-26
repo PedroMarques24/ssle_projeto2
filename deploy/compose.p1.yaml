@@ -1,0 +1,93 @@
+# OPTIONAL Project 1 integration (bonus). The core never depends on this file.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.p1.yaml up -d --build
+#
+# Project 1 detects, Project 2 locates and tolerates:
+#   client -> edge (Project 1 middleware) -> rotation -> active variant
+#   edge metrics -> Prometheus with Project 1's alert rules -> responder
+#   responder -> registry /locate -> rotation away from the probed variant
+#
+# P1_PATH points to Project 1's directory, which is only read: its image is
+# built from there and its alert rules are mounted read-only.
+
+x-p1: &p1
+  image: ssle-project2-p1:local
+  build: { context: "${P1_PATH:-../../projeto}" }
+  mem_limit: 160m
+  # Project 1 retries a failed registration only after 15 s, so start it later.
+  depends_on: { registry: { condition: service_healthy } }
+
+services:
+  registry:
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://localhost:5050/healthz')"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  edge:
+    <<: *p1
+    command: uvicorn edge:app --app-dir /edge --host 0.0.0.0 --port 5300
+    environment:
+      SERVICE_NAME: bank-edge
+      SERVICE_URL: http://edge:5300
+      REGISTRY_URL: http://registry:5050
+      LOCATION: container:edge
+      PROTECTED_SERVICE: bank-api
+      UPSTREAM_URL: http://rotation:5300
+    volumes: ["./p1/edge.py:/edge/edge.py:ro"]
+    networks: [core]
+    ports: ["5300:5300"]  # clients keep using the same address
+
+  rotation:
+    environment:
+      ROTATION_TOKEN: ${ROTATION_TOKEN:?set ROTATION_TOKEN so the responder can rotate}
+    ports: !override ["127.0.0.1:5301:5300"]  # operator access only
+
+  storage:
+    <<: *p1
+    command: uvicorn app.storage:app --host 0.0.0.0 --port 5002
+    environment:
+      SERVICE_URL: http://storage:5002
+      REGISTRY_URL: http://registry:5050
+      LOCATION: container:storage
+    tmpfs: [/data]
+    networks: [core]
+
+  ingestion:
+    <<: *p1
+    command: uvicorn app.ingestion:app --host 0.0.0.0 --port 5001
+    environment:
+      SERVICE_URL: http://ingestion:5001
+      REGISTRY_URL: http://registry:5050
+      STORAGE_URL: http://storage:5002
+      LOCATION: container:ingestion
+    networks: [core]
+    ports: ["127.0.0.1:5001:5001"]
+
+  alerts:
+    image: prom/prometheus:v3.7.3
+    mem_limit: 256m
+    volumes:
+      - ./p1/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - "${P1_PATH:-../../projeto}/prometheus/alerts.yml:/etc/prometheus/rules/project1.yml:ro"
+    tmpfs: ["/prometheus:mode=1777"]
+    networks: [core]
+
+  responder:
+    build: { context: .., dockerfile: deploy/docker/Dockerfile }
+    command: uvicorn ssle2.responder:app --host 0.0.0.0 --port 5400
+    mem_limit: 160m
+    environment:
+      SERVICE_NAME: responder
+      SERVICE_URL: http://responder:5400
+      REGISTRY_URL: http://registry:5050
+      LOCATION: container:responder
+      ZONE: core
+      IMPLEMENTATION: alert-responder
+      RESPONSIBILITIES: incident-response
+      ALERTS_URL: http://alerts:9090
+      CONTROLLER_URL: http://rotation:5300
+      ROTATION_TOKEN: ${ROTATION_TOKEN:?set ROTATION_TOKEN so the responder can rotate}
+    networks: [core]
+    ports: ["127.0.0.1:5400:5400"]

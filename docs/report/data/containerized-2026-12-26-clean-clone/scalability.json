@@ -1,0 +1,79 @@
+{
+  "banking_api_by_client_concurrency": {
+    "workers_1": {
+      "balance_credited": 40,
+      "elapsed_seconds": 6.226,
+      "exactly_once": true,
+      "failed": 0,
+      "latency_mean_ms": 155.525,
+      "latency_p95_ms": 204.476,
+      "lost": [],
+      "rotations": [],
+      "sent": 40,
+      "throughput_ops_per_second": 6.425,
+      "workers": 1
+    },
+    "workers_2": {
+      "balance_credited": 40,
+      "elapsed_seconds": 4.047,
+      "exactly_once": true,
+      "failed": 0,
+      "latency_mean_ms": 200.676,
+      "latency_p95_ms": 240.478,
+      "lost": [],
+      "rotations": [],
+      "sent": 40,
+      "throughput_ops_per_second": 9.885,
+      "workers": 2
+    },
+    "workers_4": {
+      "balance_credited": 40,
+      "elapsed_seconds": 3.554,
+      "exactly_once": true,
+      "failed": 0,
+      "latency_mean_ms": 346.578,
+      "latency_p95_ms": 412.797,
+      "lost": [],
+      "rotations": [],
+      "sent": 40,
+      "throughput_ops_per_second": 11.256,
+      "workers": 4
+    },
+    "workers_8": {
+      "balance_credited": 40,
+      "elapsed_seconds": 3.365,
+      "exactly_once": true,
+      "failed": 0,
+      "latency_mean_ms": 648.383,
+      "latency_p95_ms": 898.442,
+      "lost": [],
+      "rotations": [],
+      "sent": 40,
+      "throughput_ops_per_second": 11.887,
+      "workers": 8
+    }
+  },
+  "registry_scaling": {
+    "fleet_19": {
+      "list_services_mean_ms": 2.533,
+      "lookup_locate_mean_ms": 2.239
+    },
+    "fleet_209": {
+      "list_services_mean_ms": 7.751,
+      "lookup_locate_mean_ms": 2.494
+    },
+    "fleet_59": {
+      "list_services_mean_ms": 4.175,
+      "lookup_locate_mean_ms": 2.752
+    },
+    "fleet_9": {
+      "list_services_mean_ms": 2.114,
+      "lookup_locate_mean_ms": 2.315
+    }
+  },
+  "replica_state": {
+    "applied_txn_count": 221,
+    "digest": "297ad2e78010fa7f4b1577732355efa5d80a6048ea9c68e1505d3d4f5716f9c6",
+    "replica": "node-0"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "checks": {
+    "ledgers_intact": true,
+    "progress_halted": true
+  },
+  "deposit_status": 503,
+  "faulty_replica": "node-0 (primary)",
+  "ledgers": {
+    "node-0": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    },
+    "node-1": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    },
+    "node-2": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    },
+    "node-3": {
+      "applied": 0,
+      "asia": 100,
+      "digest": "7bfe9671df847aeb32911392ed2bae44f062386a46f59777017c3414f65e9ddc",
+      "europe": 100
+    }
+  },
+  "mechanism": "byzantine-fault-tolerance",
+  "scenario": "equivocate",
+  "verdict": "PASS"
+}

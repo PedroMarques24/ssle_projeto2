@@ -1,0 +1,6 @@
+# DEMONSTRATION ONLY, with compose.demo.yaml and compose.p1.yaml: the vulnerable
+# variant is active first, so every case starts from the same exposed state.
+services:
+  rotation:
+    environment:
+      VARIANTS: flask=http://bank-api-l:5201,alpine=http://bank-api-o:5202,fastapi=http://bank-api-p:5200
