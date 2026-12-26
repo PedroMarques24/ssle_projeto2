@@ -179,7 +179,7 @@ Pushing a new Wazuh rules file to the shared manager is a state change on shared
 ## 12. Environment and Configuration
 
 - Linux host, Docker + Docker Compose v2; Python 3.11+ with the repo venv for tests.
-- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (JSON map from each peer to the HMAC key shared with that peer only; a replica refuses to start if a peer key is missing); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`; variant L: `SEEDED_DEFECT` (`1` exposes the seeded `/debug/fs`; off by default); demo overlay only: `DEMO_CONSENSUS_MODE`, `DEMO_NODE0_MODE`, `DEMO_NODE3_MODE` (see `deploy/compose.demo.yaml`); bank API: `CONSENSUS_URLS`, `PRIMARY_URL`, `F`.
+- Key environment variables (all defaulted): `SERVICE_NAME`, `SERVICE_URL`, `REGISTRY_URL`, `REGISTRY_TTL_SECONDS`, `LOCATION`, `ZONE`, `RESPONSIBILITIES`, `IMPLEMENTATION`; consensus: `NODE_ID`, `NODE_IDS`, `NODE_URLS`, `PRIMARY_ID`, `BYZANTINE_MODE`, `CONSENSUS_MODE`, `NODE_KEYS` (JSON map from each peer to the HMAC key shared with that peer only; a replica refuses to start if a peer key is missing); rotation: `VARIANTS`, `ROTATION_MODE` (`manual|deterministic|randomized`), `ROTATION_INTERVAL_SECONDS`, `ROTATION_JITTER_SECONDS`, `ROTATION_TOKEN` (required in the `X-Rotation-Token` header of `POST /rotate`; when empty, rotation on request is refused; `?avoid=<variant>` excludes a variant); variant L: `SEEDED_DEFECT` (`1` exposes the seeded `/debug/fs`; off by default); demo overlay only: `DEMO_CONSENSUS_MODE`, `DEMO_NODE0_MODE`, `DEMO_NODE3_MODE` (see `deploy/compose.demo.yaml`); bank API: `CONSENSUS_URLS`, `PRIMARY_URL`, `F`.
 - No hardcoded service addresses in application code; discovery and incident location go through the registry.
 
 ## 13. Installation and Setup
@@ -192,8 +192,10 @@ python -m pytest -q
 
 # full topology (three zone networks, 4 PBFT replicas, variants P/L/O, controller, registry)
 docker compose -f deploy/compose.yaml up --build -d
+# the same, rotating on an unpredictable schedule (the default mode only rotates on request, with a token)
+ROTATION_MODE=randomized docker compose -f deploy/compose.yaml up --build -d
 
-# complete demonstration: adds the adversary overlay, checks every step, tears down (~1 min)
+# complete demonstration: adds the adversary overlay, checks every step, tears down (1-2 min)
 ./scripts/demo_full.sh                          # --yes: no pauses; --out DIR: save the evidence
 
 # optional observability profile

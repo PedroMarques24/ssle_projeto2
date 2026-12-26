@@ -155,9 +155,10 @@ services:
       IMPLEMENTATION: rotation-controller
       RESPONSIBILITIES: banking-api-front,rotation-target
       VARIANTS: fastapi=http://bank-api-p:5200,flask=http://bank-api-l:5201,alpine=http://bank-api-o:5202
-      ROTATION_MODE: manual
-      ROTATION_INTERVAL_SECONDS: "30"
-      ROTATION_JITTER_SECONDS: "5"
+      ROTATION_MODE: ${ROTATION_MODE:-manual}
+      ROTATION_TOKEN: ${ROTATION_TOKEN:-}  # empty: POST /rotate is refused
+      ROTATION_INTERVAL_SECONDS: ${ROTATION_INTERVAL_SECONDS:-30}
+      ROTATION_JITTER_SECONDS: ${ROTATION_JITTER_SECONDS:-5}
     depends_on: [bank-api-p, bank-api-l, bank-api-o, registry]
     networks: [core]
     ports: ["5300:5300"]

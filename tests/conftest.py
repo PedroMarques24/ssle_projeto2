@@ -171,6 +171,7 @@ def build_topology():
             "RESPONSIBILITIES": "banking-api-front,rotation-target",
             "VARIANTS": f"fastapi={nodes['variant-p'].url},flask={nodes['variant-l'].url}",
             "ROTATION_MODE": "manual",
+            "ROTATION_TOKEN": "demo-rotation-token",
         },
     )
     wait_healthy(nodes["rotation"].url)

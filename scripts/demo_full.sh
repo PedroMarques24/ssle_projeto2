@@ -50,6 +50,7 @@ CONTROLLER=http://localhost:5300
 VARIANT_L=http://localhost:5201
 NODE0=http://localhost:5100
 PY=.venv/bin/python
+export ROTATION_TOKEN="${ROTATION_TOKEN:-demo-rotation-token}"
 COMPOSE=(docker compose -f deploy/compose.yaml -f deploy/compose.demo.yaml)
 if [[ -n "$OUT" && -e "$OUT" ]]; then
     fail "$OUT already exists; choose a new directory so archived evidence is not overwritten"
@@ -197,7 +198,7 @@ stands in for a library-specific CVE; it is not a real Flask vulnerability and
 exists only when the demonstration overlay enables it.
 EOF
 run curl -fsS "$VARIANT_L/debug/fs?path=/etc/hostname"; echo
-curl -fsS -X POST "$CONTROLLER/rotate" >/dev/null
+curl -fsS -X POST -H "X-Rotation-Token: $ROTATION_TOKEN" "$CONTROLLER/rotate" >/dev/null
 expect "Variant serving bank-api" flask "$(active)"
 expect "Exploit through bank-api succeeds" 200 "$(exploit)"
 expect "Without rotation it keeps succeeding" 200 "$(exploit)"
@@ -224,8 +225,9 @@ EOF
 pause
 
 beat "PRACTICAL VALIDATION — rotate and repeat the attack"
+expect "Rotation without the operator's token is refused" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$CONTROLLER/rotate")"
 for wanted in alpine:404 fastapi:404 flask:200; do
-    rotation=$(run curl -fsS -X POST "$CONTROLLER/rotate")
+    rotation=$(run curl -fsS -X POST -H "X-Rotation-Token: $ROTATION_TOKEN" "$CONTROLLER/rotate")
     echo "$rotation"
     expect "Active variant" "${wanted%:*}" "$(active)"
     expect "Registry /locate names it" "${wanted%:*}" "$(curl -fsS "$REGISTRY/locate?name=bank-api" | json "d['implementation']")"

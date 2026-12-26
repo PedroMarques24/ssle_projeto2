@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from exploit_variant import exploit  # noqa: E402
-from load_client import run_load  # noqa: E402
+from load_client import ROTATION_HEADERS, run_load  # noqa: E402
 
 
 def get(base: str, path: str, params: dict | None = None) -> dict:
@@ -38,9 +38,9 @@ def get(base: str, path: str, params: dict | None = None) -> dict:
         return {"status": response.status_code, "body": response.json()}
 
 
-def post(base: str, path: str, payload: dict | None = None) -> dict:
+def post(base: str, path: str, payload: dict | None = None, headers: dict | None = None) -> dict:
     with httpx.Client(timeout=15.0) as client:
-        response = client.post(f"{base.rstrip('/')}{path}", json=payload or {})
+        response = client.post(f"{base.rstrip('/')}{path}", json=payload or {}, headers=headers)
         return {"status": response.status_code, "body": response.json()}
 
 
@@ -68,7 +68,7 @@ def main() -> int:
         }
 
     def rotate() -> dict:
-        return post(args.controller, "/rotate")["body"]
+        return post(args.controller, "/rotate", headers=ROTATION_HEADERS)["body"]
 
     report: dict = {
         "mechanism": "mtd-diversification",

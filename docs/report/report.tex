@@ -345,10 +345,12 @@ Clients see a short delay instead of an error.  If a client repeats an
 operation after a rotation, the ledger recognises the transaction ID and does
 not apply it again, whichever variant receives it.
 
-Rotation can be manual or scheduled.  The next variant is chosen in round-robin
+Rotation can be requested by the operator or scheduled.  A request needs a
+secret token, because an attacker who could rotate at will could bring the
+vulnerable variant back.  The next variant is chosen in round-robin
 order or at random, and in random mode the interval also varies.  Random
 rotation is harder to predict and is the better choice against attack B4.  Our
-evaluation uses manual rotation, so that each step can be checked.
+evaluation uses rotation on request, so that each step can be checked.
 
 \subsubsection{Why it works}
 
@@ -380,7 +382,7 @@ the folder
 \path{docs/report/data/containerized-2026-12-26/}.  Results marked
 \emph{simulation} run all replicas in one process without a network
 (folder \path{simulation-2026-12-26/}).  They are used only for message counts with
-more replicas and for the replay test of the ledger.  In addition, 40 automated
+more replicas and for the replay test of the ledger.  In addition, 49 automated
 tests cover the ledger, the protocol, crafted attacks, the registry and
 rotation.
 

@@ -7,19 +7,22 @@ implementation identity (library variant, endpoint, zone) is always
 resolvable — the Project #1-carryover incident-source requirement applied to
 a moving target. Selection and interval policies are configurable
 (deterministic vs randomized; fixed vs jittered) for the evaluation runs.
+Rotation on request needs ROTATION_TOKEN: whoever can rotate at will can also
+bring a vulnerable variant back.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import random
 import time
 
 import httpx
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import env_csv, settings_from_env
@@ -45,6 +48,7 @@ VARIANTS = parse_variants(env_csv("VARIANTS", "fastapi=http://bank-api-p:5200,fl
 ROTATION_MODE = os.environ.get("ROTATION_MODE", "manual")  # manual|deterministic|randomized
 ROTATION_INTERVAL = float(os.environ.get("ROTATION_INTERVAL_SECONDS", "30"))
 ROTATION_JITTER = float(os.environ.get("ROTATION_JITTER_SECONDS", "5"))
+ROTATION_TOKEN = os.environ.get("ROTATION_TOKEN", "")
 
 app = FastAPI(title="SSLE MTD Rotation Controller")
 SERVICE_HEALTH.labels(service="bank-api").set(1)
@@ -96,15 +100,16 @@ async def update_registry() -> None:
         logger.warning("registry update failed during rotation: %s", error)
 
 
-async def rotate(manual: bool = False) -> dict:
-    if len(VARIANTS) < 2:
-        return {"rotated": False, "reason": "fewer than two variants configured"}
+async def rotate(manual: bool = False, avoid: frozenset[str] = frozenset()) -> dict:
+    """Swap to another variant, never to one named in `avoid`."""
     async with _rotation_lock:
         previous = current_variant()
-        if ROTATION_MODE == "randomized":
-            next_index = random.choice([i for i in range(len(VARIANTS)) if i != _state["index"]])
-        else:
-            next_index = (_state["index"] + 1) % len(VARIANTS)  # round-robin over every variant
+        # Every other variant, in round-robin order from the active one.
+        following = [(_state["index"] + step) % len(VARIANTS) for step in range(1, len(VARIANTS))]
+        candidates = [index for index in following if VARIANTS[index]["name"] not in avoid]
+        if not candidates:
+            return {"rotated": False, "reason": "no other variant available"}
+        next_index = random.choice(candidates) if ROTATION_MODE == "randomized" else candidates[0]
         target = VARIANTS[next_index]
         try:
             healthy = (await _client.get(f"{target['url']}/healthz")).status_code == 200
@@ -176,8 +181,13 @@ async def status():
 
 
 @app.post("/rotate")
-async def rotate_endpoint():
-    return await rotate(manual=True)
+async def rotate_endpoint(avoid: list[str] = Query(default=[]), x_rotation_token: str = Header(default="")):
+    if not ROTATION_TOKEN or not hmac.compare_digest(x_rotation_token.encode(), ROTATION_TOKEN.encode()):
+        raise HTTPException(status_code=403, detail="rotation requires a valid X-Rotation-Token")
+    unknown = set(avoid) - {variant["name"] for variant in VARIANTS}
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"unknown variants: {', '.join(sorted(unknown))}")
+    return await rotate(manual=True, avoid=frozenset(avoid))
 
 
 @app.post("/deposit")

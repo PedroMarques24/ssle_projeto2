@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from ssle2 import rotation
 
@@ -87,3 +88,38 @@ def test_rotation_drains_in_flight_requests_and_holds_new_ones(controller, monke
     outcome = asyncio.run(scenario())
     assert (outcome["inflight_at_start"], outcome["drained"]) == (1, True)
     assert served == ["http://fastapi/deposit", "http://flask/deposit"]
+
+
+@pytest.mark.parametrize("mode", ["manual", "randomized"])
+def test_rotation_never_selects_an_avoided_variant(controller, monkeypatch, mode):
+    monkeypatch.setattr(rotation, "ROTATION_MODE", mode)
+
+    async def run():
+        return [(await rotation.rotate(avoid=frozenset({"flask"})))["to"] for _ in range(20)]
+
+    assert set(asyncio.run(run())) == {"alpine", "fastapi"}
+
+
+def test_rotation_is_refused_when_every_other_variant_is_avoided(controller):
+    outcome = asyncio.run(rotation.rotate(avoid=frozenset({"flask", "alpine"})))
+    assert outcome["rotated"] is False
+    assert rotation.current_variant()["name"] == "fastapi"
+
+
+@pytest.mark.parametrize(
+    "configured, sent, status",
+    [("secret", "secret", 200), ("secret", "wrong", 403), ("secret", None, 403), ("", "", 403), ("", None, 403)],
+)
+def test_rotation_on_request_requires_the_configured_token(controller, monkeypatch, configured, sent, status):
+    monkeypatch.setattr(rotation, "ROTATION_TOKEN", configured)
+    headers = {} if sent is None else {"X-Rotation-Token": sent}
+    response = TestClient(rotation.app).post("/rotate", headers=headers)
+    assert response.status_code == status
+    assert rotation.current_variant()["name"] == ("flask" if status == 200 else "fastapi")
+
+
+def test_avoid_parameter_is_validated(controller, monkeypatch):
+    monkeypatch.setattr(rotation, "ROTATION_TOKEN", "secret")
+    client, headers = TestClient(rotation.app), {"X-Rotation-Token": "secret"}
+    assert client.post("/rotate?avoid=unknown", headers=headers).status_code == 422
+    assert client.post("/rotate?avoid=flask", headers=headers).json()["to"] == "alpine"

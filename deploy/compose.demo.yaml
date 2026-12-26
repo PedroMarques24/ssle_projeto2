@@ -5,6 +5,7 @@
 # Adds, on top of the honest default topology:
 #   * a Byzantine replica (node-3 lies unless DEMO_NODE3_MODE says otherwise);
 #   * the seeded, disclosed /debug/fs defect in variant L;
+#   * a known token for rotation on request;
 #   * loopback-only ports for the variants and replicas, used by the harnesses.
 # DEMO_CONSENSUS_MODE=vulnerable removes consensus for the untolerated baseline.
 
@@ -43,3 +44,6 @@ services:
     environment:
       SSLE_RATE_LIMIT_REQUESTS: "20000"
     ports: ["127.0.0.1:5202:5202"]
+  rotation:
+    environment:
+      ROTATION_TOKEN: ${ROTATION_TOKEN:-demo-rotation-token}

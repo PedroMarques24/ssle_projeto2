@@ -13,12 +13,12 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from load_client import run_load  # noqa: E402
+from load_client import ROTATION_HEADERS, run_load  # noqa: E402
 
 
-def _post(url: str, path: str, payload: dict) -> httpx.Response:
+def _post(url: str, path: str, payload: dict, headers: dict | None = None) -> httpx.Response:
     with httpx.Client(timeout=15.0) as client:
-        return client.post(f"{url}{path}", json=payload)
+        return client.post(f"{url}{path}", json=payload, headers=headers)
 
 
 def _get(url: str, path: str, params: dict | None = None) -> httpx.Response:
@@ -98,7 +98,7 @@ def test_seeded_exploit_succeeds_only_against_variant_l(topology):
     before_rotation = _get(controller.url, "/debug/fs", params=params)
     assert before_rotation.status_code == 404  # active variant P lacks the defect
 
-    rotation = _post(controller.url, "/rotate", {})
+    rotation = _post(controller.url, "/rotate", {}, ROTATION_HEADERS)
     assert rotation.status_code == 200
     assert rotation.json()["rotated"] is True
     assert rotation.json()["to"] == "flask"
@@ -106,7 +106,7 @@ def test_seeded_exploit_succeeds_only_against_variant_l(topology):
     after_rotation = _get(controller.url, "/debug/fs", params=params)
     assert after_rotation.status_code == 200  # attack reaches variant L through the stable name
 
-    second = _post(controller.url, "/rotate", {})
+    second = _post(controller.url, "/rotate", {}, ROTATION_HEADERS)
     assert second.json()["rotated"] is True
     assert second.json()["to"] == "fastapi"
     final = _get(controller.url, "/debug/fs", params=params)
@@ -161,7 +161,7 @@ def test_registry_identifies_active_implementation_across_rotation(topology):
     located_before = _get(registry.url, "/locate", params={"name": "bank-api"}).json()
     assert located_before["implementation"] == status_before["active_variant"]
 
-    rotation = _post(controller.url, "/rotate", {})
+    rotation = _post(controller.url, "/rotate", {}, ROTATION_HEADERS)
     assert rotation.json()["rotated"] is True
 
     located_after = _get(registry.url, "/locate", params={"name": "bank-api"}).json()

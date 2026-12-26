@@ -14,10 +14,13 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import time
 import uuid
 
 import httpx
+
+ROTATION_HEADERS = {"X-Rotation-Token": os.environ.get("ROTATION_TOKEN", "demo-rotation-token")}
 
 
 def balance_of(client: httpx.Client, base_url: str, account: str) -> int:
@@ -56,7 +59,7 @@ def run_load(
                 if not committed:
                     failures.append(txn)
                 if done in rotate_after:
-                    rotation_results.append(client.post(f"{base_url}/rotate").json())
+                    rotation_results.append(client.post(f"{base_url}/rotate", headers=ROTATION_HEADERS).json())
         elapsed = time.perf_counter() - started
         credited = balance_of(client, base_url, account) - balance_before
         applied = set(client.get(f"{node_url}/state/txns").json()["applied_txns"])
