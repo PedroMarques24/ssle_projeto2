@@ -1,0 +1,20 @@
+{
+  "active_variant_at_end": "flask",
+  "case": "p1_only",
+  "checks": {
+    "client_unaffected": true,
+    "exploit_never_stopped": true,
+    "only_expected_answers_to_the_exploit": true,
+    "probes_handled_as_expected": true
+  },
+  "deposits_failed": 0,
+  "deposits_sent": 20,
+  "exploits_succeeded": 41,
+  "observed_seconds": 40.0,
+  "probe_statuses": [
+    403
+  ],
+  "probes_sent": 21,
+  "seconds_exploitable": null,
+  "verdict": "PASS"
+}

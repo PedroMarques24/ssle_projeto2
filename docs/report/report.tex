@@ -14,7 +14,33 @@
 \usepackage{parskip}
 \usepackage{caption}
 \usepackage{subcaption}
-\usepackage{forest}   % for attack/defense trees
+\usepackage{float}
+\usepackage{forest}   % for attack-defense trees
+\usetikzlibrary{calc,shapes.geometric}
+
+% Attack-defense trees in the notation of the course guidelines: green
+% rectangles defend, red ellipses attack, solid edges refine, dotted edges
+% counter, and an arc joins the branches of an AND refinement.
+\forestset{
+  adtree/.style={for tree={grow=south, align=center, font=\scriptsize,
+      s sep=2mm, l sep=4.5mm, edge={thick}, edge path={
+      \noexpand\path[\forestoption{edge}] (!u.south) -- (.north);}}},
+  defense/.style={draw=green!70!black, very thick, rectangle, inner sep=3pt},
+  attack/.style={draw=red, very thick, ellipse, inner sep=1pt},
+  counter/.style={edge={thick, dotted}},
+}
+\newcommand{\andarc}[3]{% parent, first child, last child
+  \path let \p1=($(#2.north)-(#1.south)$), \p2=($(#3.north)-(#1.south)$),
+            \n1={atan2(\y1,\x1)}, \n2={atan2(\y2,\x2)} in
+    [draw, thick] ($(#1.south)+(\n1:3.5mm)$) arc[start angle=\n1, end angle=\n2, radius=3.5mm];}
+\newcommand{\adtlegend}{\par\medskip
+  {\scriptsize
+  \tikz[baseline=-.6ex]\node[draw=green!70!black,very thick,inner sep=2.5pt]{defense};\quad
+  \tikz[baseline=-.6ex]\node[draw=red,very thick,ellipse,inner sep=1pt]{attack};\quad
+  \tikz[baseline=-.6ex]\draw[thick](0,0)--(.7,0); refinement\quad
+  \tikz[baseline=-.6ex]\draw[thick,dotted](0,0)--(.7,0); countermeasure\quad
+  \tikz[baseline=-1.2ex]{\draw[thick](0,0)--(-.35,-.35)(0,0)--(.35,-.35);
+     \draw[thick](-135:.28) arc[start angle=-135,end angle=-45,radius=.28];} AND (no arc: OR)}}
 % microtype disabled — font expansion not supported on this TeX install
 %\usepackage[final]{microtype}
 
@@ -169,35 +195,8 @@ vulnerability and the extra local ports that the demonstration needs.
 
 \subsection{Fault~1: Byzantine ledger corruption}
 
-\begin{figure}[ht]
-\centering\footnotesize
-\begin{forest}
-  for tree={grow=south, draw, rounded corners,
-            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
-  [Make correct replicas\\ hold different ledgers (OR)
-    [Send different\\ orders to different\\ replicas (A1)]
-    [Forge the votes\\ of other replicas\\ (A2)]
-    [Reuse a sequence\\ number in\\ another view (A3)]
-    [Replay a\\ transaction\\ (A4)]
-    [Control more\\ than $f$ replicas\\ (A5)]]
-\end{forest}
-\caption{Attack tree for fault~1.}
-\end{figure}
-
-\begin{figure}[ht]
-\centering\footnotesize
-\begin{forest}
-  for tree={grow=south, draw, rounded corners,
-            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
-  [Keep correct ledgers\\ identical (AND)
-    [Commit only with\\ $2f+1$ matching\\ votes{,} one per\\ replica (against A1)]
-    [One key per\\ pair of replicas\\ (against A2)]
-    [Reject any view\\ but the fixed one\\ (against A3)]
-    [Apply each\\ transaction ID once\\ (against A4)]]
-\end{forest}
-\caption{Defense tree for fault~1.  A5 is outside the fault model: with $n=4$,
-two colluding replicas defeat the protocol.}
-\end{figure}
+Figure~\ref{fig:adt1} shows how one replica could corrupt the ledger, and what
+counters each attack.
 
 A2 and A3 came from auditing our own prototype.  An earlier version gave all
 replicas the same key table and did not check the view number, and we could make
@@ -205,40 +204,65 @@ correct replicas diverge with either attack.  Both are now regression tests.
 The lesson is that the quorum rule is only as strong as the authentication of
 the votes it counts.
 
-\subsection{Fault~2: targeted API exploit}
-
-\begin{figure}[ht]
-\centering\footnotesize
-\begin{forest}
-  for tree={grow=south, draw, rounded corners,
-            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
-  [Read files from\\ the API container (AND)
-    [Identify the active\\ implementation (OR)
-      [Compare headers\\ and error formats\\ (B1)]
-      [Send the exploit\\ and see if it works\\ (B2)]]
-    [Reach the vulnerable\\ variant (OR)
-      [Static deployment:\\ it is always active\\ (B3)]
-      [Wait until rotation\\ activates it\\ (B4)]
-      [Contact it directly{,}\\ bypassing\\ \texttt{bank-api} (B5)]]]
+\begin{figure}[H]
+\centering
+\begin{forest} adtree
+  [Ledger\\ integrity, defense
+    [Corrupt the ledgers\\ of correct replicas, attack, counter
+      [A1: send\\ different orders\\ to each replica, attack
+        [Quorum\\ agreement, defense, counter, name=quorum
+          [$2f+1$ matching\\ votes, defense, name=votes]
+          [One vote\\ per replica, defense, name=once]]]
+      [A2: forge votes\\ of other\\ replicas, attack
+        [One key per pair\\ of replicas, defense, counter]]
+      [A3: reuse a\\ number in\\ another view, attack
+        [Accept only\\ the fixed view, defense, counter]]
+      [A4: replay a\\ transaction, attack
+        [Apply each\\ transaction\\ ID once, defense, counter]]
+      [A5: control\\ more than\\ $f$ replicas, attack]]]
+  \andarc{quorum}{votes}{once}
 \end{forest}
-\caption{Attack tree for fault~2.}
+\adtlegend
+\caption{Attack-defense tree for fault~1.  A5 has no countermeasure because it
+is outside the fault model: with $n=4$, two colluding replicas defeat the
+protocol.}
+\label{fig:adt1}
 \end{figure}
 
-\begin{figure}[ht]
-\centering\footnotesize
-\begin{forest}
-  for tree={grow=south, draw, rounded corners,
-            edge={-stealth}, align=center, s sep=2.5mm, l sep=8mm}
-  [Limit how long an\\ exploit is useful (AND)
-    [Diverse variants (OR)
-      [Library change]
-      [OS diversity]]
-    [Rotate the\\ active variant\\ (against B1--B3)]
-    [Random order\\ and interval\\ (against B4)]
-    [Publish only\\ \texttt{bank-api}\\ (against B5)]]
+\subsection{Fault~2: targeted API exploit}
+
+The attacker must both identify the active implementation and reach the
+vulnerable one (Figure~\ref{fig:adt2}).  Tolerance acts on both conditions.
+
+\begin{figure}[H]
+\centering
+\begin{forest} adtree
+  [Confidentiality of the\\ API container, defense
+    [Read files with an\\ implementation-specific exploit, attack, counter, name=read
+      [Identify the active\\ implementation, attack, name=identify
+        [B1: compare\\ headers and\\ error formats, attack]
+        [B2: try the\\ exploit and\\ observe, attack]
+        [Rotate the\\ active variant, defense, counter]]
+      [Reach the\\ vulnerable variant, attack, name=reach
+        [B3: static\\ target is\\ always active, attack
+          [Moving Target\\ Defense, defense, counter, name=mtd
+            [Diverse\\ variants, defense, name=diverse
+              [Library\\ change, defense]
+              [OS\\ diversity, defense]]
+            [Rotate the\\ active variant, defense, name=rotate]]]
+        [B4: wait until\\ rotation\\ activates it, attack
+          [Random order\\ and interval, defense, counter]]
+        [B5: contact it\\ directly, attack
+          [Publish only\\ \texttt{bank-api}, defense, counter]]]]]
+  \andarc{read}{identify}{reach}
+  \andarc{mtd}{diverse}{rotate}
 \end{forest}
-\caption{Defense tree for fault~2.  B4 is only made harder: the attacker can
-still retry until the vulnerable variant returns.}
+\caption{Attack-defense tree for fault~2, with the notation of
+Figure~\ref{fig:adt1}.  Rotation appears twice because it
+also makes what the attacker learned about the implementation expire.  B4 is
+only made harder: the attacker can still retry until the vulnerable variant
+returns.}
+\label{fig:adt2}
 \end{figure}
 
 %% ═══════════════════════════════════════════════════════════════════════════
@@ -560,7 +584,8 @@ optional overlay connects them, without changing any file of Project~\#1:
 
 To compare, an attacker sends Shellshock probes and the seeded Flask exploit
 while a client makes deposits.  Project~\#1 has no rule for the second attack.  The data is in
-\path{docs/report/data/integration-2026-12-26/}.
+\path{docs/report/data/}, folders \path{integration-2026-12-26/} and
+\path{integration-2026-12-26-clean-clone/} (the 21\,s trial).
 
 \begin{table}[ht]
 \small\centering
@@ -570,7 +595,7 @@ Deployment & Shellshock probes & Flask exploit works for \\
 \midrule
 Project~\#1 only & blocked & all 40\,s observed \\
 Project~\#2 only, rotating every 30\,s & not blocked & 30\,s \\
-Both, rotating every 30\,s & blocked & 8, 9 and 11\,s (three trials) \\
+Both, rotating every 30\,s & blocked & 8, 9, 11 and 21\,s (four trials) \\
 \bottomrule
 \end{tabular}
 \caption{Exposure with and without the integration.  No deposit failed in any
@@ -578,8 +603,9 @@ run.}
 \end{table}
 
 Once the alert fired, rotation took less than half a second.  Almost all the
-delay is detection: Project~\#1 evaluates its rules every 15\,s, and an earlier
-trial that was not recorded took 19\,s.  The integration therefore helps only
+delay is detection: Project~\#1 evaluates its rules every 15\,s, so the result
+depends on when the attack starts.  An earlier trial that was not recorded took
+19\,s.  The integration therefore helps only
 when the rotation interval is longer than this delay.  It also depends on the
 attacker triggering a known signature; one who sends only the unknown exploit
 is stopped by scheduled rotation alone.
@@ -602,7 +628,7 @@ failed after rotation, and no transaction was lost or repeated while variants
 were swapped under load.  Keeping a single authoritative ledger behind all
 variants is what makes the two mechanisms work together.  Connecting the
 detection of Project~\#1 to rotation reduced the exposure further, from 30\,s to
-between 8 and 11\,s in our trials.
+between 8 and 21\,s in our trials.
 
 \subsection*{Limitations and future work}
 

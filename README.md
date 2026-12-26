@@ -175,7 +175,7 @@ Project #1 lives at `~/Documents/ssle/projeto` (threat detection/monitoring/prev
 P1_PATH=/path/to/projeto ./scripts/demo_integration.sh --yes --trials 3 --out DIR
 ```
 
-Result with rotation every 30 s (`docs/report/data/integration-2026-12-26/`): exploitable for 30 s with Project 2 only, 8-11 s with both, and the whole 40 s observation with Project 1 only. Delays of about 19 s are possible, because Project 1's rules are evaluated every 15 s.
+Result with rotation every 30 s (`docs/report/data/integration-2026-12-26/`): exploitable for 30 s with Project 2 only, 8-21 s with both (four trials), and the whole 40 s observation with Project 1 only. The delay varies because Project 1's rules are evaluated every 15 s.
 
 The integration is an overlay (`deploy/compose.p1.yaml`) that the core never uses; Project 1's directory is only read. Wazuh is not running: the demo only checks that the edge's log line matches the text of Project 1's rule 100220. Design and limits: `docs/decisions/integration-p2-p1.md`.
 
@@ -221,6 +221,7 @@ Evidence in `docs/report/data/`:
 | `containerized-2026-12-26/` | Real containers, written by `demo_full.sh --out` |
 | `containerized-2026-12-26-clean-clone/` | The same script from a clean clone of commit `05796be`, with the machine also in use |
 | `integration-2026-12-26/` | Real containers with Project 1, written by `demo_integration.sh --out` |
+| `integration-2026-12-26-clean-clone/` | The same script from a clean clone of commit `04473d7` |
 | `simulation-2026-12-26/` | In-process simulation |
 | `containerized/`, `*.json` | Earlier runs, before the 2026-12-26 fixes; `containerized/bft.json` is an in-process simulation. Kept for history, not for the report. |
 
