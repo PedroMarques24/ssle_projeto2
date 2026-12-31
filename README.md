@@ -97,20 +97,20 @@ The two selected fault categories are exactly two. Guide 13's diversification te
                  └───────┬───────────────┬────────────┘
                          │               │
         ┌────────────────▼───┐   ┌───────▼──────────────┐   ┌──────────────────────┐
-        │ variant P: FastAPI │   │ variant L: Flask     │   │ variant O: Alpine img │
-        │ (library baseline) │   │ (library change)      │   │ (OS diversity)        │
+        │ variant P: FastAPI │   │ variant L: Flask     │   │ variant O: Alpine img│
+        │ (library baseline) │   │ (library change)     │   │ (OS diversity)       │
         └────────────────┬───┘   └───────┬──────────────┘   └──────────┬───────────┘
                          │  all variants: same API contract, mutations forwarded to PBFT,
                          │  reads via f+1 matching replica replies
          ┌───────────────▼──────────────────────────────────────────────┐
          │ PBFT consensus cluster: 4 ledger replicas across zone-a/b/c  │
-         │  view 0 fixed primary; node-3 is Byzantine in demo overlay│
+         │  view 0 fixed primary; node-3 is Byzantine in demo overlay   │
          │  authoritative banking ledger: committed operation log       │
          └──────────────────────────────────────────────────────────────┘
    ┌─────────────────────┐                        ┌────────────────────────────┐
    │ registry            │ name, url, location,   │ adversary tooling (scripts)│
-   │ (Proj#1-compatible  │ zone, implementation,   │ equivocation harness,      │
-   │  contract + fields) │ responsibility, TTL;    │ seeded-vuln exploit        │
+   │ (Proj#1-compatible  │ zone, implementation,  │ equivocation harness,      │
+   │  contract + fields) │ responsibility, TTL;   │ seeded-vuln exploit        │
    └─────────────────────┘ incident-source lookup └────────────────────────────┘
 ```
 
